@@ -190,3 +190,44 @@ test("백업 도구로 첨부 바이트 및 게시물 복원, 재발송 차단",
     await import("node:fs/promises").then((m) => m.rmdir(dir));
   }
 });
+test("운영 설정 확인과 서버 키 노출 방지", async () => {
+  const url = "https://ai-agora.example.org/api/config";
+  const config = {
+    SUPABASE_URL: "https://example.supabase.co",
+    PUBLISHABLE_KEY: "sb_publishable_test",
+    SERVICE_KEY: "sb_secret_test",
+    ADMIN_EMAIL: "example@example.org",
+  };
+  for (const key of ["", config.SERVICE_KEY, "private"]) {
+    const r = await worker.fetch(
+      new Request(url),
+      { ...config, PUBLISHABLE_KEY: key },
+      {},
+    );
+    assert.equal(r.status, 503);
+    assert.ok(!(await r.text()).includes(config.SERVICE_KEY));
+  }
+  const ok = await worker.fetch(new Request(url), config, {});
+  assert.deepEqual(await ok.json(), {
+    url: config.SUPABASE_URL,
+    key: config.PUBLISHABLE_KEY,
+  });
+  const denied = await worker.fetch(
+    new Request("https://ai-agora.example.org/api/action", {
+      method: "POST",
+      headers: { Origin: "https://other.example.org" },
+    }),
+    config,
+    {},
+  );
+  assert.equal(denied.status, 403);
+  const same = await worker.fetch(
+    new Request("https://ai-agora.example.org/api/action", {
+      method: "POST",
+      headers: { Origin: "https://ai-agora.example.org" },
+    }),
+    config,
+    {},
+  );
+  assert.equal(same.status, 401);
+});

@@ -1,6 +1,7 @@
 {
   "name": "ai-agora",
   "main": "worker.ts",
+  "build": { "command": "npm run build" },
   "compatibility_date": "2026-01-01",
   "assets": {
     "directory": "dist",

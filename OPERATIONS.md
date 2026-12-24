@@ -9,7 +9,7 @@
 1. GitHub의 hgh-dev/ai-agora는 공개 저장소입니다. 공개 가능한 코드와 체험판 생성물만 브랜치에 올립니다. .dev.vars, .env, 사용자 데이터, 백업 및 로컬 데모 빌드는 올리지 않습니다.
 2. 별도 Supabase 프로젝트에서 SQL Editor로 supabase/001.sql을 최초 1회 실행합니다. 기존 agora 테이블이나 버킷과 충돌하면 중단하고 기존 데이터를 먼저 백업합니다. Storage의 agora 버킷이 private인지 확인합니다. 기존 광범위한 Storage 정책이 있다면 제거 또는 범위를 검토합니다. 이 앱은 일반 브라우저에서 Storage에 직접 접근하지 않습니다.
 3. Auth에서 이메일 인증만 사용하고 공개 가입과 익명 로그인을 끕니다. Site URL과 허용 리디렉션을 운영 HTTPS 주소로 설정합니다. 이메일 Magic Link 템플릿에 확인 코드 {{ .Token }}를 넣습니다. 관리자 이메일을 Supabase Auth에서 먼저 생성·인증합니다. 다른 사람에게 보내려면 실제 SMTP 발신 설정과 제한을 확인합니다.
-4. Cloudflare Workers Builds에서 비공개 GitHub 저장소의 해당 브랜치를 연결합니다. Node 24, 의존성 설치 npm ci, 빌드 npm run build, 배포 npx wrangler deploy를 사용합니다. 진입점과 정적 디렉터리, 5분 Cron, IP당 60초에 120회 제한은 wrangler.jsonc를 따릅니다. 사용자별 제한은 비서 댓글에도 추가 적용됩니다. 정적 dist만 배포하면 인증과 저장이 작동하지 않습니다.
+4. Cloudflare Workers & Pages → Create application → Import a repository에서 기존 GitHub hgh-dev/ai-agora의 main 브랜치를 선택합니다. Worker 이름은 ai-agora, 루트는 저장소 최상위, 빌드 명령은 공란, 배포 명령은 npx wrangler deploy입니다. Wrangler가 npm run build를 실행합니다. Node 24 기준이며 의존성은 잠금 파일을 사용합니다. 진입점과 정적 디렉터리, 5분 Cron, IP당 60초에 120회 제한은 wrangler.jsonc를 따릅니다. 사용자별 제한은 비서 댓글에도 추가 적용됩니다. 정적 dist만 배포하면 인증과 저장이 작동하지 않습니다.
 5. 아래 값을 Worker 런타임에 지정합니다. CLI로는 예를 들어 `npx wrangler secret put SERVICE_KEY`를 사용합니다. 프런트엔드 VITE_ 변수에 비밀을 넣지 않습니다. 배포 전 `npx wrangler deploy --dry-run`으로 묶음과 바인딩을 확인합니다.
 6. 첫 로그인에서 고유 아이디를 입력하고 설정 → 회원 관리에서 초대합니다. 초대 허용 목록에 등록 후 Auth 초대 메일을 요청합니다. 메일 전송에 실패하면 허용 기록은 남으므로 주소와 Auth 사용자 상태를 확인하세요. 재초대 전에 잘못된 주소는 허용 목록에서도 회수해야 합니다. 현재 대기 초대 회수는 관리자 DB 정비가 필요합니다.
 7. 실운영 전 별도 테스트 프로젝트에서 두 계정으로 아래 권한·메일·첨부·전환 검사를 반복합니다. 실제 비밀이나 민감한 내부 문서를 시험용으로 사용하지 마세요.
@@ -17,10 +17,10 @@
 | 이름 | 용도 |
 | --- | --- |
 | SUPABASE_URL | https://프로젝트참조.supabase.co 형식 |
-| PUBLISHABLE_KEY | 브라우저 공개용 publishable 또는 anon 키 |
+| PUBLISHABLE_KEY | 브라우저 공개용 sb_publishable_ 형식 키 |
 | SERVICE_KEY | Worker 전용 Supabase service_role 또는 동등한 서버 비밀 키 |
 | ADMIN_EMAIL | 첫 관리자용 검증 이메일. 서버에만 지정 |
-| ORIGIN | 끝에 /가 없는 앱 HTTPS 원점. 요청 출처와 메일 링크에 사용 |
+| ORIGIN | 끝에 /가 없는 앱 HTTPS 원점. 미지정 시 동일 출처 요청만 허용합니다. 메일 발송 전 반드시 지정하세요 |
 | RESEND_KEY | 발송 전용 비밀 키. 미설정 시 알림 메일 대기 |
 | FROM | Resend에서 인증한 발신 도메인의 이메일 |
 

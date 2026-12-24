@@ -63,11 +63,24 @@ export default {
       path = url.pathname,
       mcp = path === "/mcp";
     if (!path.startsWith("/api/") && !mcp) return e.ASSETS.fetch(req);
-    if (path === "/api/config")
+    if (path === "/api/config") {
+      // Never mirror a secret accidentally pasted into the publishable field.
+      if (
+        !e.PUBLISHABLE_KEY?.startsWith("sb_publishable_") ||
+        e.PUBLISHABLE_KEY === e.SERVICE_KEY ||
+        !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(e.SUPABASE_URL) ||
+        !e.SERVICE_KEY ||
+        !e.ADMIN_EMAIL?.trim()
+      )
+        return json({ error: "서버 연결 설정이 필요합니다." }, 503);
       return json({ url: e.SUPABASE_URL, key: e.PUBLISHABLE_KEY });
+    }
     if (req.method !== "POST")
       return new Response(null, { status: 405, headers: { Allow: "POST" } });
-    if (req.headers.has("origin") && req.headers.get("origin") !== e.ORIGIN)
+    if (
+      req.headers.has("origin") &&
+      req.headers.get("origin") !== (e.ORIGIN || url.origin)
+    )
       return json({}, 403);
     if (
       e.RATE &&
@@ -106,7 +119,7 @@ export default {
           : human!.id;
         if (!ai && !d.users.some((u) => u.id === id)) {
           const email = human!.email!.toLowerCase(),
-            admin = email === e.ADMIN_EMAIL?.toLowerCase();
+            admin = email === e.ADMIN_EMAIL?.trim().toLowerCase();
           check(
             admin || d.invites.some((i) => i.email === email),
             "초대받은 계정만 이용할 수 있습니다.",
@@ -221,7 +234,7 @@ export default {
   },
 };
 async function send(e: Env) {
-  if (!e.RESEND_KEY || !e.FROM) return;
+  if (!e.RESEND_KEY || !e.FROM || !e.ORIGIN) return;
   for (let n = 0; n < 5; n++) {
     const job = await transaction(e, (d) => {
       const m = d.mail.find(

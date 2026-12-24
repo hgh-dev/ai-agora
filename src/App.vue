@@ -594,7 +594,7 @@ async function signout() {
         시작하기
       </button></template
     >
-    <template v-else-if="stage !== '연결 중'"
+    <template v-else-if="stage === '로그인' || stage === '인증 코드'"
       ><input v-model="email" placeholder="초대받은 이메일" /><input
         type="password"
         v-model="token"
