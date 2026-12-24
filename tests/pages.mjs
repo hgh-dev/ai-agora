@@ -14,6 +14,16 @@ const types = {
   ".png": "image/png",
 };
 const errors = [];
+// Check the published entry point independently of the Vite development server.
+const source = await readFile("index.html", "utf8");
+assert.match(source, /src="\/ai-agora\/pages\/index-[^"]+\.js"/);
+assert.doesNotMatch(source, /src="[^"]+\.ts"/);
+const manifest = JSON.parse(await readFile("manifest.webmanifest", "utf8"));
+assert.equal(manifest.start_url, "./");
+for (const icon of manifest.icons) {
+  assert.ok(icon.src.startsWith("./"));
+  await readFile(icon.src);
+}
 const server = createServer(async (req, res) => {
   const name = req.url.slice("/ai-agora/".length) || "index.html";
   try {
