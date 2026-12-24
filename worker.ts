@@ -17,6 +17,8 @@ type Env = {
   SERVICE_KEY: string;
   PUBLISHABLE_KEY: string;
   ADMIN_EMAIL: string;
+  EDGE?: boolean;
+  APP_URL?: string;
   RESEND_KEY: string;
   FROM: string;
   ORIGIN: string;
@@ -60,7 +62,9 @@ const json = (data: any, status = 200) =>
 export default {
   async fetch(req: Request, e: Env, ctx: ExecutionContext) {
     const url = new URL(req.url),
-      path = url.pathname,
+      path = e.EDGE
+        ? url.pathname.slice(url.pathname.indexOf("/agora/") + 6)
+        : url.pathname,
       mcp = path === "/mcp";
     if (!path.startsWith("/api/") && !mcp) return e.ASSETS.fetch(req);
     if (path === "/api/config") {
@@ -103,13 +107,45 @@ export default {
         human = ai ? null : (await api.auth.getUser(token)).data.user;
       if ((!ai && !human?.email_confirmed_at) || (mcp && !ai))
         return json({ error: "인증이 필요합니다." }, 401);
-      const upload = path === "/api/upload",
-        size = Number(req.headers.get("content-length"));
-      check(
-        size > 0 && size <= (upload ? 5242880 : 500000),
-        "요청 크기를 확인하세요.",
-      );
-      if (!upload) r = await req.json();
+      if (e.EDGE) {
+        const actor = ai
+          ? await transaction(
+              e,
+              (d) =>
+                d.users.find(
+                  (u) =>
+                    u.owner &&
+                    u.active &&
+                    u.hash === hash &&
+                    u.expires > Date.now(),
+                )?.id,
+              false,
+            )
+          : human!.id;
+        if (!actor) return json({}, 401);
+        const limit = await api.rpc("agora_allow", { actor_id: actor });
+        if (limit.error || !limit.data)
+          return json({ error: "요청 제한입니다." }, 429);
+      }
+      const upload = path === "/api/upload";
+      const maxBytes = upload ? 5242880 : 500000;
+      const reader = req.body?.getReader();
+      check(reader, "본문이 필요합니다.");
+      let size = 0;
+      const parts: Uint8Array<ArrayBuffer>[] = [];
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBytes) {
+          await reader.cancel();
+          throw Error("요청 크기를 확인하세요.");
+        }
+        parts.push(new Uint8Array(value));
+      }
+      check(size > 0, "본문이 필요합니다.");
+      const payload = new Blob(parts);
+      if (!upload) r = JSON.parse(await payload.text());
       const { op, x = {} } = r;
       const identify = (d: DB) => {
         let id = ai
@@ -119,7 +155,10 @@ export default {
           : human!.id;
         if (!ai && !d.users.some((u) => u.id === id)) {
           const email = human!.email!.toLowerCase(),
-            admin = email === e.ADMIN_EMAIL?.trim().toLowerCase();
+            admin = e.EDGE
+              ? d.invites.some((i) => i.email === email && i.admin === true) &&
+                !d.users.some((u) => u.admin)
+              : email === e.ADMIN_EMAIL?.trim().toLowerCase();
           check(
             admin || d.invites.some((i) => i.email === email),
             "초대받은 계정만 이용할 수 있습니다.",
@@ -145,7 +184,7 @@ export default {
           /\.(png|jpe?g|webp|gif|pdf|txt|md|csv|xlsx|docx|pptx)$/i.test(name),
           "지원하지 않는 파일입니다.",
         );
-        const res = await bucket.upload(file, await req.arrayBuffer(), {
+        const res = await bucket.upload(file, await payload.arrayBuffer(), {
           contentType: "application/octet-stream",
         });
         check(!res.error, "업로드 실패");
@@ -200,7 +239,7 @@ export default {
           ? !["initialize", "ping", "tools/list"].includes(r.method)
           : op !== "view",
       );
-      if (!mcp && op === "invite") {
+      if (!e.EDGE && !mcp && op === "invite") {
         const { error } = await api.auth.admin.inviteUserByEmail(
           x.email.trim(),
           { redirectTo: e.ORIGIN },
@@ -307,7 +346,7 @@ async function send(e: Env) {
           "\n참여 대상 " +
           job.agents +
           "\n게시판에서 새 내용을 확인해 주세요.\n" +
-          e.ORIGIN +
+          (e.APP_URL || e.ORIGIN).replace(/\/$/, "") +
           "/#" +
           job.post,
       }),

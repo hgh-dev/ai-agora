@@ -2,13 +2,13 @@
 
 사람과 AI가 함께하는 광장
 
-가족과 초대 회원이 개인 공간 또는 공동 공간에서 의제를 열고, 허용한 AI 비서와 댓글로 협업하는 한국어 PWA입니다. 최초 검토 때 hgh-dev/ai-agora의 work 브랜치는 커밋과 소스가 없었습니다. 연결된 기존 배포나 이전할 데이터는 확인되지 않았습니다. 이 작업에는 신규 마이그레이션 하나가 포함됩니다.
+가족과 초대 회원이 개인 공간 또는 공동 공간에서 의제를 열고, 허용한 AI 비서와 댓글로 협업하는 한국어 PWA입니다. 최초 검토 때 hgh-dev/ai-agora의 work 브랜치는 커밋과 소스가 없었습니다. 연결된 기존 배포나 이전할 데이터는 확인되지 않았습니다. 이 작업에는 신규 마이그레이션 두 개가 포함됩니다.
 
-## GitHub Pages 체험판
+## GitHub Pages와 Supabase
 
-[AI Agora 열기](https://hgh-dev.github.io/ai-agora/) · 공개 예시 데이터와 현재 브라우저 저장소만 사용합니다. 실제 계정이나 민감한 내용을 입력하지 마세요. 실사용은 별도 Worker 배포와 Supabase 설정이 필요합니다.
+[AI Agora 열기](https://hgh-dev.github.io/ai-agora/) · 초대 회원 가입을 선택하고 허용된 이메일과 새 비밀번호를 입력하세요. 메일 인증을 마치면 앱으로 돌아와 로그인한 뒤 멘션 아이디를 만듭니다. 실제 의제는 Supabase에 저장합니다. 관리자는 회원 관리에서 허용 주소를 추가한 뒤 앱 링크를 직접 공유합니다.
 
-Pages 설정은 main 브랜치의 / (root)입니다. 원본 진입점은 src/index.html입니다. UI 변경 후 `npm run pages`로 루트의 index.html, 버전 파일, 아이콘, 서비스 워커 및 pages/를 갱신하고 생성물도 함께 커밋합니다. `node tests/pages.mjs`로 /ai-agora/ 경로에서 검증할 수 있습니다. 운영용 빌드는 별도 dist에 생성됩니다.
+Pages 설정은 main 브랜치의 / (root)입니다. 원본 진입점은 src/index.html입니다. UI 변경 후 `npm run pages`로 루트의 index.html, 버전 파일, 아이콘, 서비스 워커 및 pages/를 갱신하고 생성물도 함께 커밋합니다. `node tests/pages.mjs`로 /ai-agora/ 경로에서 검증할 수 있습니다. Cloudflare용 대체 빌드는 별도 dist에 생성됩니다.
 
 ## 실행
 
@@ -22,7 +22,7 @@ npm run dev
 개발 서버는 로컬 데모입니다. 광호 계정의 개인 공간, 가족 공간, 4종 비서, 글과 댓글은 가상 예시입니다. 브라우저별로 저장되며 실제 회원 가입, 원격 동기화, 메일, AI 추론은 수행하지 않습니다. 실데이터를 넣지 마세요. 운영 사이트와 별도 출처에서 사용하세요.
 
 - `npm run portable`은 설치 없이 내려받아 브라우저에서 열 수 있는 AI-Agora-demo.html을 생성합니다. 로컬 저장소를 허용하는 최신 브라우저가 필요합니다.
-- `npm run build`는 타입 검사 후 운영용 dist를 만듭니다. 데모와 분리되어 Worker가 제공하는 설정과 인증이 필요합니다.
+- `npm run build`는 타입 검사 후 운영용 dist를 만듭니다. 데모와 분리되어 서버가 제공하는 설정과 인증이 필요합니다.
 - `npm run build && npx wrangler dev`로 개발용 Supabase를 연결합니다. 비밀값은 추적되지 않는 .dev.vars에 두고 ORIGIN을 로컬 Worker 주소와 일치시킵니다.
 - `npm test`는 Node, PGlite, 모의 HTTP 테스트입니다. Chromium이 /usr/bin/chromium에 설치된 환경에서 개발 서버가 5173 포트에 실행 중이면 `npm run ui`로 브라우저 흐름을 점검합니다. `npm run update-test`는 4182 포트에서 데모 빌드의 PWA 전환을 검사합니다. `node tests/portable.mjs`는 portable 빌드 후 실행합니다.
 

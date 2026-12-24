@@ -2,7 +2,7 @@
 import { build } from "vite";
 import { copyFileSync } from "node:fs";
 await build({
-  mode: "demo",
+  mode: "pages",
   base: "/ai-agora/",
   build: {
     outDir: "../dist-pages",

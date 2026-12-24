@@ -51,18 +51,34 @@ try {
   const p = await b.newPage();
   p.on("pageerror", (e) => errors.push(e.message));
   p.setDefaultTimeout(7000);
+  const base = "https://mgaeucfctuxdswlkaiym.supabase.co";
+  await p.route(base + "/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/api/config"))
+      return route.fulfill({ json: { url: base, key: "sb_publishable_test" } });
+    if (path.endsWith("/signup"))
+      return route.fulfill({
+        json: { id: "test", email: "owner@example.org" },
+      });
+    errors.push(path);
+    await route.abort();
+  });
   await p.goto(url, { waitUntil: "networkidle" });
-  assert.equal(await p.locator("article").count(), 8);
+  assert.equal(await p.locator("article").count(), 0);
   assert.equal(
     await p.evaluate(async () => (await navigator.serviceWorker.ready).scope),
     url,
   );
-  await p.locator("article").first().click();
-  await p.reload({ waitUntil: "networkidle" });
-  assert.equal(await p.locator(".comment").count(), 12);
+  await p.getByText("초대 회원 가입", { exact: true }).click();
+  await p.getByPlaceholder("초대받은 이메일").fill("owner@example.org");
+  await p
+    .getByPlaceholder("새 비밀번호", { exact: false })
+    .fill("test-password-example");
+  await p.getByText("가입하고 인증 메일 받기").click();
+  await p.getByText(/메일의 인증 링크/).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Pages subpath, 8 topics, PWA scope, detail reload, 12 comments OK",
+    "Pages 운영 경로, PWA, 가입 요청과 메일 확인 안내 (모의 응답) 통과",
   );
 } finally {
   await b.close();

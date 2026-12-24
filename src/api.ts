@@ -1,6 +1,10 @@
 import { apply, view, type Row } from "./core.ts";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 export const demo = import.meta.env.DEV || import.meta.env.MODE === "demo";
+export const edge =
+  import.meta.env.MODE === "pages"
+    ? "https://mgaeucfctuxdswlkaiym.supabase.co/functions/v1/agora"
+    : "";
 let auth: SupabaseClient | undefined;
 export async function init() {
   if (demo) {
@@ -8,19 +12,52 @@ export async function init() {
       localStorage.agora = JSON.stringify((await import("./demo")).seed());
     return true;
   }
-  const { url, key }: any = await (await fetch("/api/config")).json();
+  const { url, key }: any = await (
+    await fetch(edge + "/api/config", { cache: "no-store" })
+  ).json();
   if (!url || !key) throw Error("Supabase 연결 설정이 필요합니다.");
-  auth = createClient(url, key);
+  auth = createClient(url, key, {
+    auth: {
+      flowType: "pkce",
+      storageKey: "ai-agora-auth",
+      detectSessionInUrl: false,
+    },
+  });
   return !!(
     sessionStorage.agent || (await auth.auth.getSession()).data.session
   );
 }
-export async function login(email: string, token: string) {
-  if (token.startsWith("ag_")) {
+export async function login(email: string, token: string, register = false) {
+  if (token.startsWith("ag_") && (!edge || !email)) {
     sessionStorage.agent = token;
     return true;
   }
   if (!auth) return true;
+  if (edge) {
+    const credentials = { email: email.trim(), password: token };
+    if (!email.trim() || !token) throw Error("이메일과 비밀번호를 입력하세요.");
+    if (register && token.length < 12)
+      throw Error("비밀번호는 12자 이상으로 정해 주세요.");
+    const { error, data } = register
+      ? await auth.auth.signUp({
+          ...credentials,
+          options: {
+            emailRedirectTo: new URL(import.meta.env.BASE_URL, location.origin)
+              .href,
+          },
+        })
+      : await auth.auth.signInWithPassword(credentials);
+    if (error)
+      throw Error(
+        error.status === 429
+          ? "요청이 많습니다. 잠시 후 다시 시도하세요."
+          : register
+            ? "가입할 수 없습니다. 초대 주소와 기존 가입 여부를 확인하세요."
+            : "이메일, 비밀번호와 이메일 인증 여부를 확인하세요.",
+      );
+    delete sessionStorage.agent;
+    return !!data.session;
+  }
   const { error } = token
     ? await auth.auth.verifyOtp({ email, token, type: "email" })
     : await auth.auth.signInWithOtp({
@@ -63,7 +100,7 @@ export async function api(op: string, x: Row = {}, file?: File): Promise<any> {
     sessionStorage.agent ||
     (await auth?.auth.getSession())?.data.session?.access_token;
   const res = await fetch(
-    "/api/" + (file ? "upload" : op === "file" ? "file" : "action"),
+    edge + "/api/" + (file ? "upload" : op === "file" ? "file" : "action"),
     {
       method: "POST",
       headers: {

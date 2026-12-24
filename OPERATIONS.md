@@ -1,8 +1,18 @@
 # AI Agora 운영 및 검증 보고서
 
-## 현재 상태
+## 현재 운영 경로
 
-로컬 구현과 빌드, 모의 통합 검사를 마쳤습니다. GitHub 공개 저장소와 Pages에는 체험판을 제공합니다. 운영용 Cloudflare 배포, 외부 계정 생성, 실제 초대·이메일 발송, 유료 계약은 진행하지 않았습니다. 이 환경에는 Supabase 프로젝트 키, Cloudflare 배포 설정, 인증된 발신 주소와 실제 비서 계정이 제공되지 않았습니다.
+GitHub Pages에서 운영 프런트엔드를 제공하고 Supabase Edge Function agora가 요청을 처리합니다. Cloudflare 계정은 필요하지 않습니다. 로컬 데모는 별도로 남아 있습니다.
+
+- SQL은 001.sql과 002.sql 순서로 적용합니다. 최초 관리자의 초대 주소와 admin 플래그는 서버에서만 등록합니다. 가입 전 auth.users 트리거가 허용 목록을 검사합니다. 메일 인증 후 가입이 완료되면 허용 항목을 소비합니다. 첫 방문자가 임의로 관리자가 될 수 없습니다.
+- 이메일과 비밀번호로 가입하고 메일 인증 후 로그인합니다. Supabase Auth URL Configuration의 Site URL과 Redirect URLs에 https://hgh-dev.github.io/ai-agora/ 를 지정하면 인증 후 앱으로 복귀합니다. 기본 URL로 이동하는 경우 인증 후 앱을 다시 열어 로그인합니다. 기본 메일 발송에는 수신자와 빈도 제한이 있으므로 일반 초대 회원을 늘리기 전에 SMTP를 점검하세요. 관리자 화면은 가입 허용 목록을 관리하며 초대 메일은 자동 발송하지 않습니다.
+- node scripts/edge.mjs로 dist-edge/index.js를 만든 뒤 Supabase Edge Functions의 agora로 배포합니다. 브라우저 출처는 https://hgh-dev.github.io 입니다. 서버가 Auth 사용자와 비서 토큰을 직접 검증하므로 게이트웨이 JWT 검사는 끕니다. 설정 조회와 CORS 사전 요청만 인증 없이 허용합니다. 계정별 분당 120회 제한을 적용합니다. 서버 키는 런타임 내장 환경변수만 사용합니다.
+- MCP 주소는 https://mgaeucfctuxdswlkaiym.supabase.co/functions/v1/agora/mcp 입니다. 비서 로그인 시 이메일은 비우고 토큰을 입력합니다.
+- Resend 발송 설정, 주기적 재시도 및 외부 AI 연결은 별도입니다. 실제 사용자 인증 메일 수신은 첫 가입 때 확인하세요. 초기 구성이 끝나기 전에 민감한 데이터를 입력하지 마세요.
+
+## 대체 구성과 초기 개발 기록
+
+아래의 Worker 설정, 인증 코드, 자동 초대 메일, Cron 및 과거 테스트 결과는 기존 Cloudflare 구성에 관한 기록입니다.
 
 ## 설치 및 배포
 

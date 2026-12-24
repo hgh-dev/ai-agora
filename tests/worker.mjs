@@ -231,3 +231,76 @@ test("운영 설정 확인과 서버 키 노출 방지", async () => {
   );
   assert.equal(same.status, 401);
 });
+test("초대 제한과 요청 제한 SQL", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      'create schema auth;create table auth.users(email text);create role anon;create role authenticated;create role service_role bypassrls;create table public.agora(id int,data jsonb);insert into public.agora values(1,\'{"invites":[{"email":"owner@example.org"}]}\');',
+    );
+    await db.exec(readFileSync("supabase/002.sql", "utf8"));
+    await assert.rejects(
+      db.exec("insert into auth.users values('other@example.org')"),
+    );
+    await db.exec(
+      "insert into auth.users values('owner@example.org');set role service_role",
+    );
+    const r = await db.query(
+      "select public.agora_allow('00000000-0000-0000-0000-000000000001') ok from generate_series(1,121)",
+    );
+    assert.equal(r.rows[119].ok, true);
+    assert.equal(r.rows[120].ok, false);
+  } finally {
+    await db.close();
+  }
+});
+test("Edge 가입, 권한 확인, 빈 게시판", async (t) => {
+  let state = { data: empty(), revision: 1 };
+  state.data.invites.push({ email: "owner@example.org", admin: true });
+  const env = {
+    EDGE: true,
+    ORIGIN: "https://hgh-dev.github.io",
+    SUPABASE_URL: "https://example.supabase.co",
+    SERVICE_KEY: "mock",
+  };
+  let email = "other@example.org";
+  t.mock.method(globalThis, "fetch", async (url, opt) => {
+    const req = new Request(url, opt),
+      path = new URL(req.url).pathname;
+    if (path === "/auth/v1/user")
+      return Response.json({
+        id: "owner",
+        email,
+        email_confirmed_at: "2025-01-01",
+      });
+    if (path === "/rest/v1/rpc/agora_allow") return Response.json(true);
+    if (path === "/rest/v1/agora") {
+      if (req.method === "GET") return Response.json(state);
+      state = await req.json();
+      return Response.json([{ revision: state.revision }]);
+    }
+    throw Error(path);
+  });
+  async function call(op) {
+    const body = JSON.stringify({ op, x: { handle: "owner" } });
+    const r = await worker.fetch(
+      new Request("https://example.supabase.co/functions/v1/agora/api/action", {
+        method: "POST",
+        body,
+        headers: {
+          Authorization: "Bearer mock",
+          Origin: env.ORIGIN,
+          "Content-Length": String(body.length),
+        },
+      }),
+      env,
+      {},
+    );
+    return r.json();
+  }
+  assert.match((await call("join")).error, /초대/);
+  email = "owner@example.org";
+  assert.equal((await call("view")).error, "회원 등록");
+  assert.equal((await call("join")).data.me.admin, true);
+  assert.equal((await call("view")).data.posts.length, 0);
+  assert.equal(state.data.invites.length, 0);
+});
