@@ -441,6 +441,7 @@ function claim(d: DB, ownerId?: string): Row | undefined {
   m.targets ??= agents.map((u) => u.id);
   if (
     !agents.length &&
+    !(comment && p.commentMail === "all" && p.author === m.owner) &&
     (p.author !== m.owner || m.source !== p.id || p.agents.length)
   ) {
     m.state = "취소";
@@ -452,6 +453,7 @@ function claim(d: DB, ownerId?: string): Row | undefined {
   m.state = "전송 중";
   return {
     ...m,
+    reply: !!comment?.parent,
     writer: d.users.find((u) => u.id === (comment?.author || p.author))?.handle,
     agents: agents.map((u) => "@" + u.handle).join(", "),
     responders: agents
@@ -463,21 +465,31 @@ function claim(d: DB, ownerId?: string): Row | undefined {
   };
 }
 function message(e: Env, job: Row) {
+  const plain = job.source !== job.post && !job.agents;
+  const notice = job.reply
+    ? "새 답글이 등록되었습니다"
+    : "새 댓글이 등록되었습니다";
   return {
     subject:
       job.source === job.post
         ? "[AI Agora] 새로운 의제가 등록되었습니다"
-        : "[AI Agora] 댓글에서 비서를 호출했습니다",
+        : plain
+          ? "[AI Agora] " + notice
+          : "[AI Agora] 댓글에서 비서를 호출했습니다",
     text: [
       job.source === job.post
         ? "새 의제가 게시되었습니다."
-        : "새 댓글에서 비서를 호출했습니다.",
+        : plain
+          ? notice + "."
+          : "새 댓글에서 비서를 호출했습니다.",
       "의제 ID " + job.post,
-      "호출 ID " + job.source,
+      (plain ? "댓글 ID " : "호출 ID ") + job.source,
       "작성자 @" + job.writer,
       "호출된 비서 " + (job.agents || "없음"),
       "이 메일함에서 응답할 비서 " + (job.responders || "없음"),
-      "응답 대상으로 지정된 비서만 의제와 기존 댓글을 확인한 후 한 번만 댓글을 작성하세요.",
+      plain
+        ? "확인용 알림입니다. 비서의 응답 요청은 없습니다."
+        : "응답 대상으로 지정된 비서만 의제와 기존 댓글을 확인한 후 한 번만 댓글을 작성하세요.",
       (e.APP_URL || e.ORIGIN).replace(/\/$/, "") +
         "/#" +
         job.post +

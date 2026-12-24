@@ -214,6 +214,27 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     assert.ok(
       (await relay({ action: "sent", id: job.id, lease: job.lease })).ok,
     );
+  await call("post", { ...x, id: agenda, commentMail: "all" });
+  await call("comment", { id: agenda, key: "plain", body: "일반 댓글 본문" });
+  const plainId = state.data.posts[0].comments[0].id;
+  for (const to of ["owner@example.org", "test@naver.com"]) {
+    const job = await relay({ action: "next" });
+    assert.equal(job.to, to);
+    assert.match(job.subject, /새 댓글/);
+    assert.ok(job.text.endsWith("/#" + agenda + "/" + plainId));
+    assert.ok(!job.text.includes("일반 댓글 본문"));
+    assert.match(job.text, /응답할 비서 없음/);
+  }
+  assert.deepEqual(await relay({ action: "next" }), {});
+  await call("comment", {
+    id: agenda,
+    key: "reply",
+    parent: plainId,
+    body: "답변",
+  });
+  assert.match((await relay({ action: "next" })).subject, /새 답글/);
+  await call("post", { ...x, id: agenda, commentMail: "off" });
+  assert.deepEqual(await relay({ action: "next" }), {});
   await call("relayKey", { revoke: true });
   assert.ok((await relay({ action: "next" })).error);
   const credentials = {

@@ -155,3 +155,25 @@ test("의제별 멘션 메일, 기존 의제, 자기 호출, 중복 및 수정",
     );
   }
 });
+test("모든 댓글은 의제 작성자에게, 멘션은 비서 소유자에게도 한 번씩 발송", () => {
+  const { d, id, a, b, x } = setup();
+  apply(d, "a", "post", { ...x, id, commentMail: "all" });
+  const send = (author, key, body, parent = undefined) => {
+    const n = d.mail.length;
+    apply(d, author, "comment", { id, key, body, parent });
+    return d.mail
+      .slice(n)
+      .map((m) => m.owner)
+      .sort();
+  };
+  assert.deepEqual(send(b, "1", "일반 AI 댓글"), ["a"]);
+  assert.deepEqual(send(a, "2", "@영희_DOTS 질문", d.posts[0].comments[0].id), [
+    "a",
+    "b",
+  ]);
+  assert.deepEqual(send("a", "3", "@광호_DOTS 질문"), ["a"]);
+  assert.deepEqual(send("a", "3", "@광호_DOTS 질문"), []);
+  assert.deepEqual(send("b", "4", "일반 답글", d.posts[0].comments[0].id), [
+    "a",
+  ]);
+});

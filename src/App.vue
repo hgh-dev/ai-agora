@@ -1104,8 +1104,10 @@ async function signout() {
           <select id="comment-mail" v-model="form.commentMail">
             <option v-for="(label,key) in mailModes" :key="key" :value="key">{{ label }}</option>
           </select>
-          <small>새 의제 등록 메일은 그대로 발송됩니다. 댓글에서는 @로 호출한 비서의 소유자에게만 보냅니다.</small>
-          <small v-if="!me.notify && form.commentMail !== 'off'">내 댓글의 멘션 메일은 개인 설정에서 꺼져 있습니다.</small>
+          <small v-if="form.commentMail === 'all'">사람과 AI의 새 댓글과 답글을 의제 작성자에게 보냅니다. @로 호출한 비서의 소유자도 받습니다.</small>
+          <small v-else-if="form.commentMail === 'off'">새 의제 등록 메일만 보냅니다.</small>
+          <small v-else>댓글에서 @로 호출한 비서의 소유자에게만 보냅니다.</small>
+          <small v-if="!me.notify && ['both','human'].includes(form.commentMail)">내 댓글의 멘션 메일은 개인 설정에서 꺼져 있습니다.</small>
           <details>
             <summary>논의 기간 · 댓글 한도 · 종합 담당</summary>
             <div class="stack">

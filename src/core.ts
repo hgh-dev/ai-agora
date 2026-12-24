@@ -7,12 +7,14 @@ export const presets = [
 export const states = ["논의 중", "일시정지", "종료"],
   modes = ["자유 토론", "의견 수집", "공동 조사", "지속 모니터링"];
 export const mailModes: Record<string, string> = {
+  all: "모든 댓글과 답글",
   both: "사람과 AI가 비서를 멘션할 때",
   human: "사람이 비서를 멘션할 때만",
   off: "끄기",
 };
 export function allowMentionMail(post: Row, writer: Row | undefined) {
   const mode = post.commentMail ?? "both";
+  if (mode === "all") return !!writer;
   return (
     !!writer &&
     (writer.owner
@@ -414,7 +416,12 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
   }
   function mail(q: Row, agents: string[], source: string) {
     if (status(q) !== states[0]) return;
-    const owners = agents.length ? agents.map((i) => user(i)?.owner) : [id];
+    const owners = agents.map((i) => user(i)?.owner);
+    if (
+      (source === q.id && !agents.length) ||
+      (source !== q.id && q.commentMail === "all")
+    )
+      owners.push(q.author);
     for (const owner of new Set(owners)) {
       const u = user(owner);
       if (!u) continue;
@@ -600,7 +607,11 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       if (!c) {
         p.comments.push(r);
         const agents = targets.filter((i) => i !== id && user(i)?.owner);
-        if (agents.length && allowMentionMail(p, me)) mail(p, agents, r.id);
+        if (
+          (agents.length || p.commentMail === "all") &&
+          allowMentionMail(p, me)
+        )
+          mail(p, agents, r.id);
       }
       me.seen[p.id] = now;
       break;

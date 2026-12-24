@@ -21,14 +21,15 @@ try {
   await page.getByText("새 의제", { exact: true }).click();
   const alerts = page.getByLabel("댓글·답글 이메일 알림");
   assert.equal(await alerts.inputValue(), "both");
-  await alerts.selectOption("human");
+  await alerts.selectOption({ label: "모든 댓글과 답글" });
   await page.getByPlaceholder("의제 제목").fill("테스트");
   await page.locator("textarea").fill("검증");
   await page.reload({ waitUntil: "networkidle" });
   await page.getByText("새 의제", { exact: true }).click();
-  assert.equal(await alerts.inputValue(), "human");
+  assert.equal(await alerts.inputValue(), "all");
   assert.equal(await page.locator("textarea").inputValue(), "검증");
   await page.getByText("의제 등록", { exact: true }).click();
+  await page.getByText("댓글 메일 · 모든 댓글과 답글").waitFor();
   await page.locator("textarea").fill("답변");
   await page.getByText("댓글 등록", { exact: true }).click();
   await page.getByText("답변", { exact: true }).waitFor();
