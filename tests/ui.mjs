@@ -23,18 +23,35 @@ try {
   assert.equal(await alerts.inputValue(), "both");
   await alerts.selectOption({ label: "모든 댓글과 답글" });
   await page.getByPlaceholder("의제 제목").fill("테스트");
-  await page.locator("textarea").fill("검증");
+  const editor = page.locator("textarea");
+  const group = page.getByRole("button", { name: /내 비서 모두 선택/ });
+  await editor.fill("@광호_DOTS @");
+  await group.click();
+  const expected = "@광호_DOTS @광호_GEMINI @광호_PICKLE @광호_BIRD ";
+  assert.equal(await editor.inputValue(), expected);
+  assert.equal(
+    await page.locator(".chip input:checked:not(:disabled)").count(),
+    4,
+  );
+  await editor.fill("검증");
   await page.reload({ waitUntil: "networkidle" });
   await page.getByText("새 의제", { exact: true }).click();
   assert.equal(await alerts.inputValue(), "all");
   assert.equal(await page.locator("textarea").inputValue(), "검증");
   await page.getByText("의제 등록", { exact: true }).click();
   await page.getByText("댓글 메일 · 모든 댓글과 답글").waitFor();
-  await page.locator("textarea").fill("답변");
+  await editor.fill("@");
+  await group.waitFor();
+  await editor.press("Enter");
+  assert.equal(await editor.inputValue(), expected);
+  await editor.fill("답변");
   await page.getByText("댓글 등록", { exact: true }).click();
   await page.getByText("답변", { exact: true }).waitFor();
   await page.getByText("답글", { exact: true }).click();
-  await page.locator("textarea").fill("@광");
+  await editor.fill("@");
+  await group.click();
+  assert.equal(await editor.inputValue(), expected);
+  await editor.fill("@광");
   await page.locator("textarea").press("Enter");
   assert.equal(await page.locator("textarea").inputValue(), "@광호 ");
   await page.getByText("댓글 등록", { exact: true }).click();

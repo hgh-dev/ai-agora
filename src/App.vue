@@ -290,6 +290,9 @@ function edit(p?: Row) {
 const eligible = computed(() =>
   roster.value.filter((u) => u.owner && form.value.people?.includes(u.owner)),
 );
+function includeAssistants(ids: string[]) {
+  form.value.agents = [...new Set([...form.value.agents, ...ids])];
+}
 const participants = computed(() =>
   roster.value.filter(
     (u) =>
@@ -1027,6 +1030,7 @@ async function signout() {
               </button>
               <Editor
                 v-model="reply.body"
+                :assistants="roster.filter(u => u.owner === me.id && post!.agents.includes(u.id))"
                 :users="
                   roster.filter((u) =>
                     [...post!.agents, ...post!.people].includes(u.id),
@@ -1072,6 +1076,8 @@ async function signout() {
           <Editor
             v-model="form.body"
             :users="participants"
+            :assistants="eligible.filter(u => u.owner === me.id)"
+            @include-assistants="includeAssistants"
             @upload="upload($event, form)"
           />
           <button v-for="(f, i) in form.files" @click="form.files.splice(i, 1)">

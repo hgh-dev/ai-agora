@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, nextTick } from "vue";
 import {
+  UsersRound,
   Bold,
   List,
   Link,
@@ -12,8 +13,8 @@ import {
 } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 const model = defineModel<string>({ required: true });
-const props = defineProps<{ users: any[] }>();
-const emit = defineEmits(["upload"]);
+const props = defineProps<{ users: any[]; assistants: any[] }>();
+const emit = defineEmits(["upload", "includeAssistants"]);
 const el = ref<HTMLTextAreaElement>(),
   matches = ref<any[]>([]),
   index = ref(0);
@@ -25,6 +26,13 @@ function suggest() {
         u.handle.toLowerCase().includes(m[1].toLowerCase()),
       )
     : [];
+  if (
+    m &&
+    props.assistants.length &&
+    (!m[1] || "내비서모두선택".includes(m[1]))
+  ) {
+    matches.value.unshift({ group: true });
+  }
   index.value = 0;
 }
 async function insert(text: string, end = "", mention = false) {
@@ -45,11 +53,32 @@ async function insert(text: string, end = "", mention = false) {
   e.setSelectionRange(a + text.length, a + text.length);
   if (text === "@") suggest();
 }
+function choose(item: any) {
+  if (!item.group) return insert("@" + item.handle + " ", "", true);
+  const e = el.value!;
+  const start = e.value.lastIndexOf("@", e.selectionStart - 1);
+  if (start < 0) return;
+  const before = e.value.slice(0, start);
+  const rest = before + " " + e.value.slice(e.selectionEnd);
+  const mentioned = new Set(
+    Array.from(rest.matchAll(/(?:^|[^\p{L}\d_])@([\p{L}\d_]+)/gu), (m) =>
+      m[1].toLowerCase(),
+    ),
+  );
+  const names = props.assistants
+    .filter((u) => !mentioned.has(u.handle.toLowerCase()))
+    .map((u) => "@" + u.handle);
+  emit(
+    "includeAssistants",
+    props.assistants.map((u) => u.id),
+  );
+  const space = /[\p{L}\d_]$/u.test(before) ? " " : "";
+  return insert(names.length ? space + names.join(" ") + " " : "", "", true);
+}
 function key(e: KeyboardEvent) {
   if (e.isComposing || !matches.value.length) return;
   const n = matches.value.length;
-  if (e.key === "Enter")
-    insert("@" + matches.value[index.value].handle + " ", "", true);
+  if (e.key === "Enter") choose(matches.value[index.value]);
   else if (e.key === "Escape") matches.value = [];
   else if (e.key.startsWith("Arrow"))
     index.value = (index.value + (e.key === "ArrowUp" ? -1 : 1) + n) % n;
@@ -102,9 +131,17 @@ function key(e: KeyboardEvent) {
         v-for="(u, i) in matches"
         class="row"
         :class="{ chosen: i === index }"
-        @click="insert('@' + u.handle + ' ', '', true)"
+        @mousedown.prevent
+        @click="choose(u)"
       >
-        <Avatar :u="u" />@{{ u.handle }} {{ u.name }} · {{ u.role || "회원" }}
+        <template v-if="u.group"
+          ><UsersRound /><strong>내 비서 모두 선택</strong
+          ><small>{{ assistants.length }}명</small></template
+        >
+        <template v-else
+          ><Avatar :u="u" />@{{ u.handle }} {{ u.name }} ·
+          {{ u.role || "회원" }}</template
+        >
       </button>
     </div>
   </div>
