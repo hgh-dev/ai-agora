@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import gmailScript from "./gmail.gs?raw";
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import {
   LayoutGrid,
@@ -153,7 +154,15 @@ function msg(s: string) {
   clearTimeout(timer);
   timer = setTimeout(() => (note.value = ""), 3700);
 }
+const setupCode=ref("");
+function prepareGmail(){
+  if(data.value.relayIssued && !confirm("기존 연결을 해제하고 새 코드를 만들까요?"))return;
+  run("relayKey",{},token=>{
+    setupCode.value=gmailScript.replace("__URL__",edge).replace("__TOKEN__",token).replace("__ACCOUNT__",JSON.stringify(me.value.email)).replace("__ALLOW__",JSON.stringify([me.value.email,me.value.naver].filter(Boolean)));
+  });
+}
 function close() {
+  setupCode.value="";
   panel.value = "";
   secret.value = "";
   drawer.value = false;
@@ -576,6 +585,10 @@ onMounted(async () => {
 function localStorageRemove() {
   localStorage.removeItem(draft(form.value.id || space.value));
   close();
+}
+async function copySetup(){
+  try{await navigator.clipboard.writeText(setupCode.value);msg("복사했습니다.");}
+  catch{msg("코드 상자를 선택해 직접 복사하세요.");}
 }
 async function copyGuide() {
   try {
@@ -1315,7 +1328,18 @@ async function signout() {
             @{{ me.handle }} · {{ me.email }}
             <template v-if="me.admin && !demo">
               <strong>의제 알림 메일</strong>
-              <small v-if="!data.mailReady">메일 발송 서비스 미연결 · 주소를 저장해도 아직 발송되지 않습니다.</small>
+              <details v-if="edge">
+                <summary>Gmail 자동 발송 설정 · {{data.mailReady ? "연결됨" : "연결 대기"}}</summary>
+                <p>주소 변경은 프로필 저장 후 진행하세요. 개인용 코드에는 발송 전용 키가 포함됩니다. 공유하지 마세요.</p>
+                <button @click="prepareGmail">{{data.relayIssued ? "연결 코드 재발급" : "연결 코드 만들기"}}</button>
+                <template v-if="setupCode">
+                  <textarea readonly :value="setupCode" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>
+                  <button class="primary" @click="copySetup">코드 복사</button>
+                  <p><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">Google Apps Script 새 프로젝트 열기</a></p>
+                  <p>가입한 Gmail 계정에서 기본 코드를 모두 지우고 붙여넣으세요. 저장 후 install을 실행하고 권한을 승인하세요. 대기 중인 알림부터 발송하고 5분마다 확인합니다.</p>
+                </template>
+                <button v-if="data.relayIssued" @click="run('relayKey',{revoke:true},close)">발송 키 폐기</button>
+              </details>
               <label><input type="checkbox" v-model="form.primaryMail" />가입 메일 · ChatGPT, Gemini, Pickle</label>
               <input type="email" v-model="form.naver" placeholder="네이버메일 주소 · NAVER Bird" />
               <small>두 주소로 각각 알립니다. 네이버메일을 비우면 해당 주소로 발송하지 않습니다. 비서 자동 응답은 별도 연결이 필요합니다.</small>

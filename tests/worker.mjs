@@ -173,6 +173,42 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   assert.equal(state.data.posts[0].comments.length, 2);
   assert.equal(state.data.posts[0].comments[1].parent, source);
   assert.equal(sent, 6);
+  env.RESEND_KEY = "";
+  assert.equal((await call("relayKey", {}, key))[0], 400);
+  const secret = (await call("relayKey"))[1].value;
+  assert.ok(secret.startsWith("mail_"));
+  async function relay(payload) {
+    const res = await worker.fetch(
+      new Request("https://example.org/api/action", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + secret },
+        body: JSON.stringify(payload),
+      }),
+      env,
+      {},
+    );
+    return res.json();
+  }
+  assert.ok((await relay({ action: "connect" })).ok);
+  const current = (await call("view"))[1].data;
+  assert.ok(current.mailReady);
+  assert.ok(!JSON.stringify(current).includes(secret));
+  const agenda = (await call("post", x))[1].value;
+  const one = await relay({ action: "next" }),
+    two = await relay({ action: "next" });
+  assert.deepEqual([one.to, two.to], ["owner@example.org", "test@naver.com"]);
+  assert.ok(one.text.endsWith("/#" + agenda));
+  assert.ok(!one.text.includes(x.title));
+  assert.deepEqual(await relay({ action: "next" }), {});
+  assert.ok(
+    (await relay({ action: "sent", id: one.id, lease: "wrong" })).error,
+  );
+  for (const job of [one, one, two])
+    assert.ok(
+      (await relay({ action: "sent", id: job.id, lease: job.lease })).ok,
+    );
+  await call("relayKey", { revoke: true });
+  assert.ok((await relay({ action: "next" })).error);
   await call("key", { user: agent, revoke: true });
   assert.equal((await call("", r, key, "/mcp"))[0], 401);
 });
@@ -346,4 +382,73 @@ test("Edge 가입, 권한 확인, 빈 게시판", async (t) => {
   assert.equal((await call("join")).data.me.admin, true);
   assert.equal((await call("view")).data.posts.length, 0);
   assert.equal(state.data.invites.length, 0);
+});
+
+import vm from "node:vm";
+test("Gmail 연결 스크립트의 수신자 제한과 발송 확인 재시도", () => {
+  const code = readFileSync("src/gmail.gs", "utf8")
+    .replace("__ACCOUNT__", '"a@example.org"')
+    .replace("__ALLOW__", '["a@example.org"]');
+  const messages = [],
+    cache = new Map();
+  let fail = true;
+  const jobs = [
+    {
+      id: "1",
+      lease: "l",
+      to: "a@example.org",
+      subject: "subject",
+      text: "text",
+    },
+    { id: "2", to: "unexpected@example.org" },
+  ];
+  const context = vm.createContext({
+    Session: { getEffectiveUser: () => ({ getEmail: () => "a@example.org" }) },
+    ScriptApp: {
+      getProjectTriggers: () => [],
+      newTrigger: () => ({
+        timeBased() {
+          return this;
+        },
+        everyMinutes(n) {
+          assert.equal(n, 5);
+          return this;
+        },
+        create() {},
+      }),
+    },
+    LockService: {
+      getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }),
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => cache.get(k),
+        setProperty: (k, v) => cache.set(k, v),
+        deleteProperty: (k) => cache.delete(k),
+      }),
+    },
+    MailApp: {
+      getRemainingDailyQuota: () => 3,
+      sendEmail: (...args) => messages.push(args),
+    },
+    UrlFetchApp: {
+      fetch: (_, req) => {
+        const x = JSON.parse(req.payload);
+        if (x.action === "sent" && fail) {
+          fail = false;
+          throw Error("lost ack");
+        }
+        return {
+          getResponseCode: () => 200,
+          getContentText: () =>
+            JSON.stringify(x.action === "next" ? jobs.shift() : { ok: true }),
+        };
+      },
+    },
+  });
+  vm.runInContext(code, context);
+  assert.throws(() => context.install(), /lost ack/);
+  assert.throws(() => context.deliver(), /수신 주소/);
+  assert.equal(cache.size, 0);
+  assert.deepEqual(messages, [["a@example.org", "subject", "text"]]);
 });

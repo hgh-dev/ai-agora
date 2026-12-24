@@ -100,6 +100,8 @@ export default {
     let r: Row = {},
       authenticated = false;
     try {
+      if (path === "/api/action" && token.startsWith("mail_"))
+        return await relay(e, token, req);
       const api = client(e),
         bucket = api.storage.from("agora");
       const ai = token.startsWith("ag_"),
@@ -231,10 +233,25 @@ export default {
             value = "ag_" + uid() + uid();
             x.hash = await digest(value);
           } else delete x.hash;
-          if (!["view", "join"].includes(op))
+          const u = d.users.find((u) => u.id === id)!;
+          if (op === "relayKey") {
+            check(u.admin && !ai && (!e.RESEND_KEY || !e.FROM));
+            delete u.relayAt;
+            delete u.relayHash;
+            if (!x.revoke) {
+              value = "mail_" + uid() + uid();
+              u.relayHash = await digest(value);
+            }
+          } else if (!["view", "join"].includes(op))
             value = apply(d, id, op, x) ?? value;
           return {
-            data: { ...view(d, id), mailReady: !!(e.RESEND_KEY && e.FROM) },
+            data: {
+              ...view(d, id),
+              relayIssued: !!u.relayHash,
+              mailReady:
+                !!(e.RESEND_KEY && e.FROM) ||
+                (!!u.relayAt && Date.now() - u.relayAt < 1200000),
+            },
             value,
           };
         },
@@ -279,65 +296,7 @@ async function send(e: Env) {
   if (!e.RESEND_KEY || !e.FROM || !e.ORIGIN) return;
   for (let n = 0; n < 5; n++) {
     const job = await transaction(e, (d) => {
-      const m = d.mail.find(
-        (m) =>
-          m.tries < 3 &&
-          m.state !== "발송" &&
-          m.state !== "취소" &&
-          m.next <= Date.now(),
-      );
-      if (!m) return;
-      const p = d.posts.find((p) => p.id === m.post),
-        owner = d.users.find((u) => u.id === m.owner);
-      if (
-        !p ||
-        !owner?.active ||
-        !(
-          (owner.primaryMail !== false && owner.email === m.email) ||
-          (owner.admin && owner.naver === m.email)
-        ) ||
-        !p.people.includes(owner.id) ||
-        !d.spaces.find((s) => s.id === p.space)?.members.includes(owner.id) ||
-        status(p) !== states[0]
-      ) {
-        m.state = "취소";
-        return;
-      }
-      const comment = p.comments.find((c) => c.id === m.source && !c.removed);
-      const targets = m.source === p.id ? p.agents : comment?.mentions || [];
-      const agents = scope(d, owner.id)
-        .roster(d.spaces.find((s) => s.id === p.space)!)
-        .filter(
-          (u) =>
-            u.owner === m.owner &&
-            p.agents.includes(u.id) &&
-            targets.includes(u.id),
-        )
-        .filter((u) => !m.targets || m.targets.includes(u.id));
-      m.targets ??= agents.map((u) => u.id);
-      if (
-        !agents.length &&
-        (p.author !== m.owner || m.source !== p.id || p.agents.length)
-      ) {
-        m.state = "취소";
-        return;
-      }
-      m.next = Date.now() + 300000;
-      m.tries++;
-      m.state = "전송 중";
-      return {
-        ...m,
-        writer: d.users.find((u) => u.id === (comment?.author || p.author))
-          ?.handle,
-        agents: agents.map((u) => "@" + u.handle).join(", "),
-        responders: agents
-          .filter(
-            (u) =>
-              (u.kind.toUpperCase() === "BIRD") === (m.channel === "네이버"),
-          )
-          .map((u) => "@" + u.handle)
-          .join(", "),
-      };
+      return claim(d);
     });
     if (!job) return;
     const res = await fetch("https://api.resend.com/emails", {
@@ -350,25 +309,7 @@ async function send(e: Env) {
       body: JSON.stringify({
         from: e.FROM,
         to: [job.email],
-        subject:
-          job.source === job.post
-            ? "[AI Agora] 새로운 의제가 등록되었습니다"
-            : "[AI Agora] 댓글에서 비서를 호출했습니다",
-        text: [
-          job.source === job.post
-            ? "새 의제가 게시되었습니다."
-            : "새 댓글에서 비서를 호출했습니다.",
-          "의제 ID " + job.post,
-          "호출 ID " + job.source,
-          "작성자 @" + job.writer,
-          "호출된 비서 " + (job.agents || "없음"),
-          "이 메일함에서 응답할 비서 " + (job.responders || "없음"),
-          "응답 대상으로 지정된 비서만 의제와 기존 댓글을 확인한 후 한 번만 댓글을 작성하세요.",
-          (e.APP_URL || e.ORIGIN).replace(/\/$/, "") +
-            "/#" +
-            job.post +
-            (job.post === job.source ? "" : "/" + job.source),
-        ].join("\n"),
+        ...message(e, job),
       }),
     }).catch(() => null);
     await transaction(e, (d) => {
@@ -376,4 +317,144 @@ async function send(e: Env) {
       m.state = res?.ok ? "발송" : m.tries >= 3 ? "실패" : "재시도";
     });
   }
+}
+
+function claim(d: DB, ownerId?: string): Row | undefined {
+  const m = d.mail.find(
+    (m) =>
+      (!ownerId || m.owner === ownerId) &&
+      m.tries < 3 &&
+      m.state !== "발송" &&
+      m.state !== "취소" &&
+      m.next <= Date.now(),
+  );
+  if (!m) return;
+  const p = d.posts.find((p) => p.id === m.post),
+    owner = d.users.find((u) => u.id === m.owner);
+  if (
+    !p ||
+    !owner?.active ||
+    !(
+      (owner.primaryMail !== false && owner.email === m.email) ||
+      (owner.admin && owner.naver === m.email)
+    ) ||
+    !p.people.includes(owner.id) ||
+    !d.spaces.find((s) => s.id === p.space)?.members.includes(owner.id) ||
+    status(p) !== states[0]
+  ) {
+    m.state = "취소";
+    return;
+  }
+  const comment = p.comments.find((c) => c.id === m.source && !c.removed);
+  const targets = m.source === p.id ? p.agents : comment?.mentions || [];
+  const agents = scope(d, owner.id)
+    .roster(d.spaces.find((s) => s.id === p.space)!)
+    .filter(
+      (u) =>
+        u.owner === m.owner &&
+        p.agents.includes(u.id) &&
+        targets.includes(u.id),
+    )
+    .filter((u) => !m.targets || m.targets.includes(u.id));
+  m.targets ??= agents.map((u) => u.id);
+  if (
+    !agents.length &&
+    (p.author !== m.owner || m.source !== p.id || p.agents.length)
+  ) {
+    m.state = "취소";
+    return;
+  }
+  m.next = Date.now() + 600000;
+  m.lease = uid();
+  m.tries++;
+  m.state = "전송 중";
+  return {
+    ...m,
+    writer: d.users.find((u) => u.id === (comment?.author || p.author))?.handle,
+    agents: agents.map((u) => "@" + u.handle).join(", "),
+    responders: agents
+      .filter(
+        (u) => (u.kind.toUpperCase() === "BIRD") === (m.channel === "네이버"),
+      )
+      .map((u) => "@" + u.handle)
+      .join(", "),
+  };
+}
+function message(e: Env, job: Row) {
+  return {
+    subject:
+      job.source === job.post
+        ? "[AI Agora] 새로운 의제가 등록되었습니다"
+        : "[AI Agora] 댓글에서 비서를 호출했습니다",
+    text: [
+      job.source === job.post
+        ? "새 의제가 게시되었습니다."
+        : "새 댓글에서 비서를 호출했습니다.",
+      "의제 ID " + job.post,
+      "호출 ID " + job.source,
+      "작성자 @" + job.writer,
+      "호출된 비서 " + (job.agents || "없음"),
+      "이 메일함에서 응답할 비서 " + (job.responders || "없음"),
+      "응답 대상으로 지정된 비서만 의제와 기존 댓글을 확인한 후 한 번만 댓글을 작성하세요.",
+      (e.APP_URL || e.ORIGIN).replace(/\/$/, "") +
+        "/#" +
+        job.post +
+        (job.post === job.source ? "" : "/" + job.source),
+    ].join("\n"),
+  };
+}
+async function relay(e: Env, token: string, req: Request) {
+  check(!e.RESEND_KEY || !e.FROM);
+  const hash = await digest(token);
+  const input = await req.text();
+  check(input.length < 512);
+  const x = JSON.parse(input);
+  const eligible = (d: DB) => {
+    const u = d.users.find((u) => u.active && u.admin && u.relayHash === hash);
+    check(u);
+    return u;
+  };
+  if (x.action === "next") {
+    const idle = await transaction(
+      e,
+      (d) => {
+        const u = eligible(d);
+        return (
+          Date.now() - u.relayAt < 600000 &&
+          !d.mail.some(
+            (m) =>
+              m.owner === u.id &&
+              m.tries < 3 &&
+              !["발송", "취소"].includes(m.state) &&
+              m.next <= Date.now(),
+          )
+        );
+      },
+      false,
+    );
+    if (idle) return json({});
+  }
+  return json(
+    await transaction(e, (d) => {
+      const u = eligible(d);
+      u.relayAt = Date.now();
+      if (x.action === "connect") return { ok: true };
+      if (x.action === "sent") {
+        const m = d.mail.find((m) => m.id === x.id && m.owner === u.id);
+        check(
+          m &&
+            m.lease &&
+            m.lease === x.lease &&
+            ["발송", "전송 중"].includes(m.state),
+        );
+        m.state = "발송";
+        return { ok: true };
+      }
+      check(x.action === "next");
+      const job = claim(d, u.id);
+      return job
+        ? { id: job.id, lease: job.lease, to: job.email, ...message(e, job) }
+        : {};
+    }),
+  );
 }
