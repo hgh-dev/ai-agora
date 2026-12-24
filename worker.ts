@@ -7,6 +7,7 @@ import {
   scope,
   join,
   apply,
+  allowMentionMail,
   view,
   status,
   states,
@@ -332,7 +333,15 @@ export default {
             400,
           );
       }
-      if (!mcp && ["post", "comment"].includes(op)) ctx.waitUntil(send(e));
+      if (
+        (!mcp && ["post", "comment"].includes(op)) ||
+        (mcp &&
+          r.method === "tools/call" &&
+          ["add_comment", "add_reply", "respond_to_call"].includes(
+            r.params?.name,
+          ))
+      )
+        ctx.waitUntil(send(e));
       return result === null
         ? new Response(null, { status: 202 })
         : json(result);
@@ -408,6 +417,17 @@ function claim(d: DB, ownerId?: string): Row | undefined {
     return;
   }
   const comment = p.comments.find((c) => c.id === m.source && !c.removed);
+  if (
+    m.source !== p.id &&
+    (!comment ||
+      !allowMentionMail(
+        p,
+        d.users.find((u) => u.id === comment.author),
+      ))
+  ) {
+    m.state = "취소";
+    return;
+  }
   const targets = m.source === p.id ? p.agents : comment?.mentions || [];
   const agents = scope(d, owner.id)
     .roster(d.spaces.find((s) => s.id === p.space)!)

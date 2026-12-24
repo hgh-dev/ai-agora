@@ -50,7 +50,7 @@ import {
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
-import { presets, modes, states, uid, type Row } from "./core.ts";
+import { presets, mailModes, modes, states, uid, type Row } from "./core.ts";
 import Avatar from "./Avatar.vue";
 import Editor from "./Editor.vue";
 declare const __BUILD__: string;
@@ -285,6 +285,7 @@ function edit(p?: Row) {
             files: [],
           },
   );
+  form.value.commentMail ??= p?.commentMail ?? "both";
 }
 const eligible = computed(() =>
   roster.value.filter((u) => u.owner && form.value.people?.includes(u.owner)),
@@ -893,6 +894,7 @@ async function signout() {
               {{ post.limit }}회
               {{ post.end ? " · " + date(post.end) + "까지" : "" }}
             </div>
+            <small>댓글 메일 · {{ mailModes[post.commentMail ?? "both"] }}</small>
             <h1>{{ post.title }}</h1>
             <div class="row flow">
               <button @click="profile(post.author)">
@@ -1098,6 +1100,12 @@ async function signout() {
               >비서 프로필에서 이 공간을 허용하세요.</small
             >
           </div>
+          <label for="comment-mail">댓글·답글 이메일 알림</label>
+          <select id="comment-mail" v-model="form.commentMail">
+            <option v-for="(label,key) in mailModes" :key="key" :value="key">{{ label }}</option>
+          </select>
+          <small>새 의제 등록 메일은 그대로 발송됩니다. 댓글에서는 @로 호출한 비서의 소유자에게만 보냅니다.</small>
+          <small v-if="!me.notify && form.commentMail !== 'off'">내 댓글의 멘션 메일은 개인 설정에서 꺼져 있습니다.</small>
           <details>
             <summary>논의 기간 · 댓글 한도 · 종합 담당</summary>
             <div class="stack">
@@ -1352,8 +1360,7 @@ async function signout() {
               placeholder="프로필 이모지"
             />
             <label
-              ><input type="checkbox" v-model="form.notify" />댓글에서 AI 멘션
-              시 소유자에게 메일 발송</label
+              ><input type="checkbox" v-model="form.notify" />내가 댓글에서 비서를 멘션하면 의제 설정에 따라 메일 발송</label
             >
             <button class="primary" @click="run('profile', form, close)">
               프로필 저장

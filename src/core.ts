@@ -6,6 +6,20 @@ export const presets = [
 ];
 export const states = ["논의 중", "일시정지", "종료"],
   modes = ["자유 토론", "의견 수집", "공동 조사", "지속 모니터링"];
+export const mailModes: Record<string, string> = {
+  both: "사람과 AI가 비서를 멘션할 때",
+  human: "사람이 비서를 멘션할 때만",
+  off: "끄기",
+};
+export function allowMentionMail(post: Row, writer: Row | undefined) {
+  const mode = post.commentMail ?? "both";
+  return (
+    !!writer &&
+    (writer.owner
+      ? mode === "both"
+      : (mode === "both" || mode === "human") && !!writer.notify)
+  );
+}
 export const uid = () => crypto.randomUUID() as string;
 export type Row = Record<string, any>;
 export type DB = Record<
@@ -399,7 +413,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     return targets;
   }
   function mail(q: Row, agents: string[], source: string) {
-    if (!human || status(q) !== states[0]) return;
+    if (status(q) !== states[0]) return;
     const owners = agents.length ? agents.map((i) => user(i)?.owner) : [id];
     for (const owner of new Set(owners)) {
       const u = user(owner);
@@ -466,6 +480,11 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         (!x.end || Number.isFinite(Date.parse(x.end))),
       "기간과 댓글 한도를 확인하세요.",
     );
+    const commentMail = x.commentMail ?? p?.commentMail ?? "both";
+    check(
+      typeof commentMail === "string" && Object.hasOwn(mailModes, commentMail),
+      "댓글 메일 설정을 확인하세요.",
+    );
     const q: Row = p || {
       id: uid(),
       space: s.id,
@@ -477,6 +496,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       title: str(x.title, 160),
       cat: x.cat,
       mode: x.mode,
+      commentMail,
       status: x.status,
       people,
       agents,
@@ -579,8 +599,8 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       const targets = notify(p, r, [p.author, parent?.author].filter(Boolean));
       if (!c) {
         p.comments.push(r);
-        const agents = targets.filter((i) => user(i)?.owner);
-        if (me.notify && agents.length) mail(p, agents, r.id);
+        const agents = targets.filter((i) => i !== id && user(i)?.owner);
+        if (agents.length && allowMentionMail(p, me)) mail(p, agents, r.id);
       }
       me.seen[p.id] = now;
       break;

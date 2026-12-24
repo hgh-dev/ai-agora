@@ -164,7 +164,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     ...r,
     params: {
       name: "respond_to_call",
-      arguments: { id: post, source, body: "조사 결과" },
+      arguments: { id: post, source, body: "@광호_DOTS 조사 결과" },
     },
   };
   assert.ok((await call("", reply, key, "/mcp"))[1].error);
@@ -172,7 +172,14 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     assert.ok((await call("", reply, birdKey, "/mcp"))[1].result);
   assert.equal(state.data.posts[0].comments.length, 2);
   assert.equal(state.data.posts[0].comments[1].parent, source);
-  assert.equal(sent, 6);
+  assert.equal(sent, 8);
+  assert.match(messages[6].text, /작성자 @광호_BIRD/);
+  assert.match(messages[6].text, /응답할 비서 @광호_DOTS/);
+  assert.ok(
+    messages[6].text.endsWith(
+      "/#" + post + "/" + state.data.posts[0].comments[1].id,
+    ),
+  );
   env.RESEND_KEY = "";
   assert.equal((await call("relayKey", {}, key))[0], 400);
   const secret = (await call("relayKey"))[1].value;

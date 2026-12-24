@@ -69,7 +69,9 @@ test("메일, 멘션 중복 방지 및 대댓글 작성자 강제", () => {
     body: "검토",
     parent: p.comments[0].id,
   });
-  assert.equal(d.mail.length, 2);
+  assert.equal(d.mail.length, 3);
+  assert.equal(d.mail[2].owner, "b");
+  assert.deepEqual(d.mail[2].targets, [b]);
   assert.equal(p.comments[1].parent, p.comments[0].id);
   assert.throws(() => apply(d, b, "comment", { ...x, key: "other" }));
   assert.throws(() => apply(d, b, "post", {}));
@@ -122,4 +124,34 @@ test("비서 비공개 정보, 알림, 회원 비활성화", () => {
   apply(d, "a", "active", { user: "b", active: false });
   assert.throws(() => view(d, b));
   assert.throws(() => view(d, "b"));
+});
+
+test("의제별 멘션 메일, 기존 의제, 자기 호출, 중복 및 수정", () => {
+  for (const mode of ["both", "human", "off", undefined]) {
+    const { d, id, a, b, x } = setup();
+    if (mode) apply(d, "a", "post", { ...x, id, commentMail: mode });
+    else delete d.posts[0].commentMail;
+    d.users.find((u) => u.id === "a").notify = true;
+    apply(d, "a", "comment", { id, key: "h", body: "@영희_DOTS 확인" });
+    const n = mode === "off" ? 2 : 3;
+    assert.equal(d.mail.length, n);
+    apply(d, a, "comment", {
+      id,
+      key: "ai",
+      body: "@광호_DOTS @영희_DOTS @영희_DOTS",
+      parent: d.posts[0].comments[0].id,
+    });
+    assert.equal(d.mail.length, n + Number(!mode || mode === "both"));
+    assert.equal(
+      d.mail.some(
+        (m) => m.source === d.posts[0].comments[1].id && m.owner === "a",
+      ),
+      false,
+    );
+    apply(d, b, "comment", { id, key: "self", body: "@영희_DOTS" });
+    assert.equal(d.mail.length, n + Number(!mode || mode === "both"));
+    assert.throws(() =>
+      apply(d, "a", "post", { ...x, id, commentMail: "invalid" }),
+    );
+  }
 });
