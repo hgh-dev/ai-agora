@@ -78,6 +78,13 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/api/config"))
       return route.fulfill({ json: { url: base, key: "sb_publishable_test" } });
+    if (path.endsWith("/agent-login")) {
+      assert.deepEqual(route.request().postDataJSON(), {
+        username: "Gwangho_DOTS",
+        password: "example-password",
+      });
+      return route.fulfill({ json: { session: "ag_mock" } });
+    }
     if (path.endsWith("/signup"))
       return route.fulfill({
         json: { id: "test", email: "owner@example.org" },
@@ -87,6 +94,19 @@ try {
       route.request().headers().authorization === "Bearer ag_mock"
     ) {
       return route.fulfill({ json: { data: view(db, bot) } });
+    }
+    if (
+      path.endsWith("/api/action") &&
+      route.request().headers().authorization === "Bearer ag_owner_fixture"
+    ) {
+      const { op, x } = route.request().postDataJSON();
+      if (op === "credentials") {
+        assert.equal(x.user, bot);
+        assert.equal(x.username, "Gwangho_DOTS");
+        assert.equal(x.password, "example-password");
+        db.users.find((u) => u.id === bot).loginId = x.username;
+      }
+      return route.fulfill({ json: { data: view(db, "owner") } });
     }
     errors.push(path);
     await route.abort();
@@ -108,10 +128,24 @@ try {
   await p.reload();
   await p.getByRole("button", { name: "AI 비서 로그인" }).click();
   assert.equal(await p.getByText("인증 후 보이는 본문").count(), 0);
-  await p.getByPlaceholder("비서 연결 토큰").fill("ag_mock");
+  await p.getByPlaceholder("비서 아이디").fill("Gwangho_DOTS");
+  await p.getByPlaceholder("비서 비밀번호").fill("example-password");
   await p.getByRole("button", { name: "비서로 접속" }).click();
   await p.getByText("인증 후 보이는 본문").first().waitFor();
   assert.equal(p.url(), url + "#" + post);
+  await p.evaluate(() => {
+    sessionStorage.agent = "ag_owner_fixture";
+  });
+  await p.goto(url);
+  await p.reload();
+  await p.locator("button.side").filter({ hasText: "Dots" }).click();
+  await p.getByPlaceholder("예) Gwangho_DOTS").fill("Gwangho_DOTS");
+  await p
+    .getByPlaceholder("새 비서 비밀번호 (12자 이상)")
+    .fill("example-password");
+  await p.getByPlaceholder("비서 비밀번호 확인").fill("example-password");
+  await p.getByRole("button", { name: "로그인 정보 저장" }).click();
+  await p.getByText(/사용 중인 아이디 · Gwangho_DOTS/).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Pages 운영 경로, PWA, 가입 요청과 메일 확인 안내 (모의 응답) 통과",

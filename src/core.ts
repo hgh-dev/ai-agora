@@ -166,6 +166,7 @@ export function view(d: DB, id: string) {
               services: u.services,
               guide: u.guide,
               last: u.last,
+              loginId: u.loginId,
               expires: u.expires,
               connected: !!u.hash && u.expires > Date.now(),
               commentCount: posts.reduce(

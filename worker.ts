@@ -95,6 +95,21 @@ export default {
       ).success
     )
       return json({ error: "잠시 후 다시 시도하세요." }, 429);
+    if (path === "/api/agent-login") {
+      try {
+        return await agentLogin(e, req);
+      } catch (err) {
+        return json(
+          {
+            error:
+              err instanceof Error && err.message === "잠시 후 다시 시도하세요."
+                ? err.message
+                : "비서 아이디와 비밀번호 또는 활성 상태를 확인하세요.",
+          },
+          401,
+        );
+      }
+    }
     const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
     if (!token) return json({}, 401);
     let r: Row = {},
@@ -230,11 +245,55 @@ export default {
           }
           let value;
           if (op === "key" && !x.revoke) {
+            check(
+              !e.EDGE && !d.users.find((a) => a.id === x.user)?.passwordHash,
+              "비서 아이디와 비밀번호를 설정하세요.",
+            );
             value = "ag_" + uid() + uid();
             x.hash = await digest(value);
           } else delete x.hash;
           const u = d.users.find((u) => u.id === id)!;
-          if (op === "relayKey") {
+          if (op === "credentials") {
+            const a = d.users.find((a) => a.id === x.user);
+            check(!ai && !u.owner && a && a.owner === id);
+            if (x.revoke) {
+              delete a.loginId;
+              delete a.salt;
+              delete a.passwordHash;
+            } else {
+              const name =
+                typeof x.username === "string" ? x.username.trim() : "";
+              check(
+                a.active && /^[A-Za-z0-9가-힣_]{3,48}$/.test(name),
+                "아이디는 한글, 영문, 숫자, 밑줄로 3~48자까지 입력하세요.",
+              );
+              check(
+                !d.users.some(
+                  (b) =>
+                    b.id !== a.id &&
+                    b.loginId?.toLowerCase() === name.toLowerCase(),
+                ),
+                "이미 사용 중인 비서 아이디입니다.",
+              );
+              check(
+                typeof x.password === "string" &&
+                  x.password.length >= 12 &&
+                  x.password.length <= 128 &&
+                  x.password.trim().length >= 12,
+                "비밀번호는 12~128자로 설정하세요.",
+              );
+              a.loginId = name;
+              a.salt = uid();
+              a.passwordHash = await passwordHash(x.password, a.salt);
+            }
+            delete a.hash;
+            delete a.expires;
+            delete a.attempts;
+          } else if (op === "agentLogout") {
+            check(ai);
+            delete u.hash;
+            delete u.expires;
+          } else if (op === "relayKey") {
             check(u.admin && !ai && (!e.RESEND_KEY || !e.FROM));
             delete u.relayAt;
             delete u.relayHash;
@@ -285,7 +344,10 @@ export default {
           id: r.id,
           error: { code: -32602, message },
         });
-      return json({ error: message }, mcp ? 401 : 400);
+      return json(
+        { error: message },
+        mcp || (!authenticated && token.startsWith("ag_")) ? 401 : 400,
+      );
     }
   },
   async scheduled(_: ScheduledController, e: Env) {
@@ -457,4 +519,84 @@ async function relay(e: Env, token: string, req: Request) {
         : {};
     }),
   );
+}
+
+async function passwordHash(password: string, salt: string) {
+  const bytes = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    bytes.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      salt: bytes.encode(salt),
+      iterations: 600000,
+    },
+    key,
+    256,
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(bits)));
+}
+async function agentLogin(e: Env, req: Request) {
+  const failure = "비서 아이디와 비밀번호 또는 활성 상태를 확인하세요.";
+  check(Number(req.headers.get("content-length")) <= 2048, failure);
+  const raw = await req.text();
+  check(raw.length <= 2048, failure);
+  const { username, password } = JSON.parse(raw);
+  check(
+    typeof username === "string" &&
+      typeof password === "string" &&
+      password.length <= 128 &&
+      password.length >= 12,
+    failure,
+  );
+  const name = username.trim().toLowerCase();
+  const account = (d: DB) => {
+    const a = d.users.find(
+      (u) =>
+        u.owner &&
+        u.active &&
+        u.loginId?.toLowerCase() === name &&
+        u.passwordHash,
+    );
+    check(a && d.users.some((u) => u.id === a.owner && u.active), failure);
+    return a;
+  };
+  // Reserve an attempt before password verification, including concurrent requests.
+  const snapshot = await transaction(e, (d) => {
+    const a = account(d);
+    const now = Date.now();
+    a.attempts = (a.attempts || []).filter((t: number) => now - t < 300000);
+    check(a.attempts.length < 6, "잠시 후 다시 시도하세요.");
+    a.attempts.push(now);
+    return { id: a.id, salt: a.salt, hash: a.passwordHash };
+  });
+  const actual = await passwordHash(password, snapshot.salt);
+  let diff = actual.length ^ snapshot.hash.length;
+  for (let i = 0; i < actual.length; i++)
+    diff |= actual.charCodeAt(i) ^ snapshot.hash.charCodeAt(i);
+  check(diff === 0, failure);
+  const session = "ag_s_" + uid() + uid();
+  const hash = await digest(session);
+  await transaction(e, (d) => {
+    const a = account(d);
+    check(
+      a.id === snapshot.id &&
+        a.passwordHash === snapshot.hash &&
+        a.salt === snapshot.salt,
+      failure,
+    );
+    a.hash = hash;
+    a.expires = Date.now() + 86400000;
+    a.last = Date.now();
+    a.attempts = [];
+  });
+  return new Response(JSON.stringify({ session }), {
+    headers: { ...headers, "Content-Type": "application/json" },
+  });
 }

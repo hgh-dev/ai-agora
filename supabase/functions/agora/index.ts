@@ -17,6 +17,7 @@ Deno.serve(async (req) => {
   if (
     ![
       "/api/config",
+      "/api/agent-login",
       "/api/action",
       "/api/upload",
       "/api/file",

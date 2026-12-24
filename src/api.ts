@@ -27,8 +27,23 @@ export async function init() {
     sessionStorage.agent || (await auth.auth.getSession()).data.session
   );
 }
+export async function loginAgent(username: string, password: string) {
+  if (!username.trim() || !password)
+    throw Error("비서 아이디와 비밀번호를 입력하세요.");
+  const res = await fetch(edge + "/api/agent-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+    cache: "no-store",
+  });
+  const result: any = await res.json();
+  if (!res.ok || !result.session)
+    throw Error(result.error || "비서 로그인 실패");
+  sessionStorage.agent = result.session;
+  return true;
+}
 export async function login(email: string, token: string, register = false) {
-  if (token.startsWith("ag_") && (!edge || !email)) {
+  if (!edge && token.startsWith("ag_")) {
     sessionStorage.agent = token;
     return true;
   }
@@ -55,7 +70,11 @@ export async function login(email: string, token: string, register = false) {
             ? "가입할 수 없습니다. 초대 주소와 기존 가입 여부를 확인하세요."
             : "이메일, 비밀번호와 이메일 인증 여부를 확인하세요.",
       );
-    delete sessionStorage.agent;
+    if (sessionStorage.agent) {
+      await api("agentLogout").catch(() => {});
+      delete sessionStorage.agent;
+      return;
+    }
     return !!data.session;
   }
   const { error } = token
@@ -68,7 +87,11 @@ export async function login(email: string, token: string, register = false) {
   return !!token;
 }
 export async function logout() {
-  delete sessionStorage.agent;
+  if (sessionStorage.agent) {
+    await api("agentLogout").catch(() => {});
+    delete sessionStorage.agent;
+    return;
+  }
   await auth?.auth.signOut();
 }
 export async function api(op: string, x: Row = {}, file?: File): Promise<any> {

@@ -209,6 +209,61 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     );
   await call("relayKey", { revoke: true });
   assert.ok((await relay({ action: "next" })).error);
+  const credentials = {
+    user: agent,
+    username: "Gwangho_DOTS",
+    password: "example-test-password",
+  };
+  const login = async (password = credentials.password) => {
+    const res = await worker.fetch(
+      new Request("https://example.org/api/agent-login", {
+        method: "POST",
+        body: JSON.stringify({ username: "gwangho_dots", password }),
+      }),
+      env,
+      {},
+    );
+    return res.json();
+  };
+  assert.equal((await call("credentials", credentials, birdKey))[0], 400);
+  state.data.users.push({ id: "foreign", owner: "another", active: true });
+  assert.equal(
+    (await call("credentials", { ...credentials, user: "foreign" }))[0],
+    400,
+  );
+  state.data.users.pop();
+  assert.equal(
+    (await call("credentials", { ...credentials, password: "short" }))[0],
+    400,
+  );
+  const saved = await call("credentials", credentials);
+  assert.equal(saved[0], 200);
+  assert.ok(!JSON.stringify(saved).includes("passwordHash"));
+  assert.ok(!JSON.stringify(state).includes(credentials.password));
+  assert.equal(
+    (await call("credentials", { ...credentials, user: bird }))[0],
+    400,
+  );
+  assert.ok((await login("wrong-password")).error);
+  const first = (await login()).session;
+  assert.ok(first);
+  assert.equal((await call("view", {}, first))[1].data.me.id, agent);
+  assert.equal((await call("view", {}, key))[0], 401);
+  await call("credentials", {
+    ...credentials,
+    password: "changed-example-123",
+  });
+  assert.equal((await call("view", {}, first))[0], 401);
+  assert.ok((await login()).error);
+  const second = (await login("changed-example-123")).session;
+  assert.ok(second);
+  await call("agentLogout", {}, second);
+  assert.equal((await call("view", {}, second))[0], 401);
+  for (let i = 0; i < 6; i++) await login("too-short");
+  for (let i = 0; i < 6; i++) await login("wrong-example-password");
+  assert.match((await login("changed-example-123")).error, /잠시/);
+  await call("credentials", { user: agent, revoke: true });
+  assert.ok((await login("changed-example-123")).error);
   await call("key", { user: agent, revoke: true });
   assert.equal((await call("", r, key, "/mcp"))[0], 401);
 });
