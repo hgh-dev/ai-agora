@@ -30,6 +30,7 @@ test("PostgreSQL 마이그레이션, 직접 접근 차단, JSON 복원", async (
   }
 });
 test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외부 HTTP 모의)", async (t) => {
+  const signals = [];
   const messages = [];
   let state = { revision: 0, data: empty() },
     sent = 0;
@@ -54,6 +55,10 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
       if (req.method === "GET") return Response.json(state);
       state = await req.json();
       return Response.json([{ revision: state.revision }]);
+    }
+    if (path.startsWith("/macros/s/")) {
+      signals.push(await req.json());
+      throw Error("offline");
     }
     if (path === "/emails") {
       sent++;
@@ -192,15 +197,36 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
         body: JSON.stringify(payload),
       }),
       env,
-      {},
+      { waitUntil: (p) => pending.push(p) },
     );
+    await Promise.all(pending);
     return res.json();
   }
   assert.ok((await relay({ action: "connect" })).ok);
   const current = (await call("view"))[1].data;
   assert.ok(current.mailReady);
   assert.ok(!JSON.stringify(current).includes(secret));
+  const cfg = {
+    action: "instant",
+    url: "https://script.google.com/macros/s/abcdefghijklmnopqrstuvwxyz/exec",
+    key: "a".repeat(72),
+  };
+  assert.ok((await relay({ ...cfg, url: "https://example.org/exec" })).error);
+  assert.ok((await relay(cfg)).ok);
+  assert.equal(signals.length, 1);
+  assert.ok((await relay({ action: "verified", nonce: "wrong" })).error);
+  assert.ok(
+    (await relay({ action: "verified", nonce: signals[0].data.split(":")[2] }))
+      .ok,
+  );
+  const statusAfter = (await call("view"))[1].data;
+  assert.equal(statusAfter.instant, "ready");
+  assert.ok(!JSON.stringify(statusAfter).includes(cfg.key));
   const agenda = (await call("post", x))[1].value;
+  assert.equal(signals.length, 2);
+  assert.match(signals[1].data, /^send:/);
+  assert.deepEqual(Object.keys(signals[1]), ["data", "mac"]);
+  testWake(signals, cfg);
   const one = await relay({ action: "next" }),
     two = await relay({ action: "next" });
   assert.deepEqual([one.to, two.to], ["owner@example.org", "test@naver.com"]);
@@ -216,6 +242,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     );
   await call("post", { ...x, id: agenda, commentMail: "all" });
   await call("comment", { id: agenda, key: "plain", body: "일반 댓글 본문" });
+  assert.equal(signals.length, 3);
   const plainId = state.data.posts[0].comments[0].id;
   for (const to of ["owner@example.org", "test@naver.com"]) {
     const job = await relay({ action: "next" });
@@ -535,3 +562,46 @@ test("Gmail 연결 스크립트의 수신자 제한과 발송 확인 재시도",
   assert.equal(cache.size, 0);
   assert.deepEqual(messages, [["a@example.org", "subject", "text"]]);
 });
+
+import { createHmac } from "node:crypto";
+function testWake(signals, cfg) {
+  const calls = [],
+    cache = new Map();
+  let delivered = 0;
+  const context = vm.createContext({
+    ScriptApp: { getService: () => ({ getUrl: () => cfg.url }) },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: () => cfg.key,
+        setProperty() {},
+      }),
+    },
+    ContentService: { createTextOutput: () => ({}) },
+    Utilities: {
+      Charset: { UTF_8: "utf8" },
+      base64Encode: (b) => b.toString("base64"),
+      computeHmacSha256Signature: (s, k) =>
+        createHmac("sha256", k).update(s).digest(),
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k) => cache.get(k),
+        put: (k, v) => cache.set(k, v),
+      }),
+    },
+    request_: (x) => calls.push(JSON.parse(JSON.stringify(x))),
+    deliver: () => delivered++,
+  });
+  vm.runInContext(readFileSync("src/instant.gs", "utf8"), context);
+  context.enableInstant();
+  assert.deepEqual(calls[0], cfg);
+  const post = (s) =>
+    context.doPost({ postData: { contents: JSON.stringify(s) } });
+  post(signals[0]);
+  assert.equal(calls[1].nonce, signals[0].data.split(":")[2]);
+  post({ ...signals[1], mac: "wrong" });
+  assert.equal(delivered, 0);
+  post(signals[1]);
+  post(signals[1]);
+  assert.equal(delivered, 1);
+}

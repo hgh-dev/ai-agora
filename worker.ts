@@ -117,7 +117,7 @@ export default {
       authenticated = false;
     try {
       if (path === "/api/action" && token.startsWith("mail_"))
-        return await relay(e, token, req);
+        return await relay(e, token, req, ctx);
       const api = client(e),
         bucket = api.storage.from("agora");
       const ai = token.startsWith("ag_"),
@@ -236,13 +236,29 @@ export default {
           },
         });
       }
+      let hooks: Row[] = [];
       const result = await transaction(
         e,
         async (d) => {
           const id = identify(d);
+          const start = d.mail.length;
+          const track = (value: any) => {
+            const owners = new Set(d.mail.slice(start).map((m) => m.owner));
+            hooks = d.users
+              .filter(
+                (u) =>
+                  owners.has(u.id) &&
+                  u.active &&
+                  u.admin &&
+                  u.relayHash &&
+                  u.instant?.verified,
+              )
+              .map((u) => u.instant);
+            return value;
+          };
           if (mcp) {
             if (r.method?.startsWith("notifications/")) return null;
-            return rpc(d, id, r);
+            return track(rpc(d, id, r));
           }
           let value;
           if (op === "key" && !x.revoke) {
@@ -294,8 +310,12 @@ export default {
             check(ai);
             delete u.hash;
             delete u.expires;
+          } else if (op === "stopInstant") {
+            check(u.admin && !ai);
+            delete u.instant;
           } else if (op === "relayKey") {
             check(u.admin && !ai && (!e.RESEND_KEY || !e.FROM));
+            delete u.instant;
             delete u.relayAt;
             delete u.relayHash;
             if (!x.revoke) {
@@ -304,21 +324,27 @@ export default {
             }
           } else if (!["view", "join"].includes(op))
             value = apply(d, id, op, x) ?? value;
-          return {
+          return track({
             data: {
               ...view(d, id),
+              instant: u.instant?.verified
+                ? "ready"
+                : u.instant
+                  ? "pending"
+                  : "off",
               relayIssued: !!u.relayHash,
               mailReady:
                 !!(e.RESEND_KEY && e.FROM) ||
                 (!!u.relayAt && Date.now() - u.relayAt < 1200000),
             },
             value,
-          };
+          });
         },
         mcp
           ? !["initialize", "ping", "tools/list"].includes(r.method)
           : op !== "view",
       );
+      for (const hook of hooks) ctx.waitUntil(wake(hook, "send"));
       if (!e.EDGE && !mcp && op === "invite") {
         const { error } = await api.auth.admin.inviteUserByEmail(
           x.email.trim(),
@@ -497,7 +523,46 @@ function message(e: Env, job: Row) {
     ].join("\n"),
   };
 }
-async function relay(e: Env, token: string, req: Request) {
+const webApp =
+  /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{20,200}\/exec$/;
+async function wake(hook: Row, kind: "check" | "send") {
+  try {
+    if (!webApp.test(hook.url)) return;
+    const data =
+      kind + ":" + Date.now() + ":" + (kind === "check" ? hook.nonce : uid());
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(hook.key),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const mac = btoa(
+      String.fromCharCode(
+        ...new Uint8Array(
+          await crypto.subtle.sign("HMAC", key, enc.encode(data)),
+        ),
+      ),
+    );
+    const res = await fetch(hook.url, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data, mac }),
+      signal: AbortSignal.timeout(25000),
+    });
+    await res.body?.cancel();
+  } catch {
+    /* The scheduled trigger still drains the same queue. */
+  }
+}
+async function relay(
+  e: Env,
+  token: string,
+  req: Request,
+  ctx: ExecutionContext,
+) {
   check(!e.RESEND_KEY || !e.FROM);
   const hash = await digest(token);
   const input = await req.text();
@@ -508,6 +573,26 @@ async function relay(e: Env, token: string, req: Request) {
     check(u);
     return u;
   };
+  if (x.action === "instant") {
+    check(
+      typeof x.url === "string" &&
+        webApp.test(x.url) &&
+        typeof x.key === "string" &&
+        /^[a-f0-9-]{72}$/.test(x.key),
+    );
+    const hook = {
+      url: x.url,
+      key: x.key,
+      nonce: uid(),
+      created: Date.now(),
+      verified: false,
+    };
+    await transaction(e, (d) => {
+      eligible(d).instant = hook;
+    });
+    ctx.waitUntil(wake(hook, "check"));
+    return json({ ok: true });
+  }
   if (x.action === "next") {
     const idle = await transaction(
       e,
@@ -532,6 +617,17 @@ async function relay(e: Env, token: string, req: Request) {
     await transaction(e, (d) => {
       const u = eligible(d);
       u.relayAt = Date.now();
+      if (x.action === "verified") {
+        check(
+          u.instant &&
+            !u.instant.verified &&
+            x.nonce === u.instant.nonce &&
+            Date.now() - u.instant.created < 180000,
+        );
+        u.instant.verified = true;
+        delete u.instant.nonce;
+        return { ok: true };
+      }
       if (x.action === "connect") return { ok: true };
       if (x.action === "sent") {
         const m = d.mail.find((m) => m.id === x.id && m.owner === u.id);

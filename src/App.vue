@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import instantScript from "./instant.gs?raw";
 import gmailScript from "./gmail.gs?raw";
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import {
@@ -595,6 +596,10 @@ onMounted(async () => {
 function localStorageRemove() {
   localStorage.removeItem(draft(form.value.id || space.value));
   close();
+}
+async function copyInstant(){
+  try{await navigator.clipboard.writeText(instantScript);msg("추가 코드를 복사했습니다.");}
+  catch{window.prompt("코드를 직접 복사하세요.",instantScript);}
 }
 async function copySetup(){
   try{await navigator.clipboard.writeText(setupCode.value);msg("복사했습니다.");}
@@ -1347,6 +1352,16 @@ async function signout() {
             @{{ me.handle }} · {{ me.email }}
             <template v-if="me.admin && !demo">
               <strong>의제 알림 메일</strong>
+              <details v-if="edge && data.relayIssued">
+                <summary>게시 즉시 발송 · {{ data.instant === 'ready' ? '연결됨' : data.instant === 'pending' ? '확인 대기' : '설정하기' }}</summary>
+                <p>새 알림을 바로 요청합니다. 기존 5분 예약 발송은 유지하세요.</p>
+                <button class="primary" @click="copyInstant">즉시 발송 추가 코드 복사</button>
+                <p>1. <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">Apps Script</a>에서 기존 발송 프로젝트를 열고 Code.gs 맨 아래에 한 번만 붙여넣어 저장하세요.</p>
+                <p>2. 배포 → 새 배포 → 웹 앱에서 실행 사용자는 ‘나’, 액세스 권한은 ‘모든 사용자’로 배포하세요. 서명이 유효한 요청만 처리됩니다.</p>
+                <p>3. 편집기에서 enableInstant를 선택해 실행한 뒤 잠시 후 연결을 확인하세요. 주소나 키를 공유할 필요가 없습니다.</p>
+                <button @click="run('view')">연결 상태 확인</button>
+                <button v-if="data.instant && data.instant !== 'off'" @click="run('stopInstant')">즉시 발송 해제</button>
+              </details>
               <details v-if="edge">
                 <summary>Gmail 자동 발송 설정 · {{data.mailReady ? "연결됨" : "연결 대기"}}</summary>
                 <p>주소 변경은 프로필 저장 후 진행하세요. 개인용 코드에는 발송 전용 키가 포함됩니다. 공유하지 마세요.</p>
