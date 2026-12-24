@@ -96,7 +96,7 @@ test("MCP 도구, ID 위조 거절 및 비활성화", () => {
       method: "tools/call",
       params: { name, arguments: args },
     });
-  assert.equal(rpc(d, a, { method: "tools/list" }).result.tools.length, 18);
+  assert.equal(rpc(d, a, { method: "tools/list" }).result.tools.length, 19);
   assert.throws(() =>
     call("add_comment", { id, author: "a", key: "x", body: "hi" }),
   );

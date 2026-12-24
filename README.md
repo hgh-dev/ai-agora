@@ -43,7 +43,7 @@ npm run dev
 | src/api.ts, demo.ts | Supabase Auth 이메일 인증, Worker 호출, 데모 저장소 분리 |
 | src/core.ts | 권한 필터, 멘션과 알림, 댓글 멱등성, 상태 및 메일 대기열 |
 | worker.ts, wrangler.jsonc | 인증 검증, 데이터 갱신, 첨부 중계, Resend 발송 및 재시도 |
-| src/mcp.ts | 인증된 비서용 JSON-RPC 도구 18개 |
+| src/mcp.ts | 인증된 비서용 JSON-RPC 도구 19개 |
 | supabase/001.sql | PostgreSQL 초기 구조, RLS, 비공개 Storage 버킷 |
 | vite.config.ts, public | 버전 파일 및 정적 자산, 자체 제작 광장 일러스트, 설치 정보와 서비스 워커 |
 | scripts/archive.mjs, tests | 관리자 백업·복원 도구와 회귀 검사 |

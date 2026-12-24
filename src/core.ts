@@ -196,6 +196,8 @@ export function view(d: DB, id: string) {
       stars: me.stars,
       seen: me.seen,
       notify: me.notify,
+      naver: me.naver,
+      primaryMail: me.primaryMail !== false,
       handle: me.handle,
       owner: me.owner,
     },
@@ -209,7 +211,12 @@ export function view(d: DB, id: string) {
           posts.some((p) => p.id === m.post && p.author === id) ||
           m.owner === id,
       )
-      .map(({ post, state, tries }) => ({ post, state, tries })),
+      .map(({ post, state, tries, owner, channel }) => ({
+        post,
+        state,
+        tries,
+        channel: owner === id ? channel : undefined,
+      })),
     events: d.events.filter(
       (e) =>
         d.users.some((u) => u.owner === id && e.actor === u.id) &&
@@ -242,6 +249,15 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     me.name = str(x.name, 32);
     me.avatar = opt(x.avatar, 8);
     me.notify = !!x.notify;
+    if (me.admin && typeof x.naver === "string") {
+      const address = x.naver.trim().toLowerCase();
+      check(
+        !address || /^[a-z0-9._-]{1,64}@naver[.]com$/.test(address),
+        "네이버메일 주소를 확인하세요.",
+      );
+      me.naver = address;
+      me.primaryMail = x.primaryMail !== false;
+    }
     return;
   }
   if (op === "active") {
@@ -385,21 +401,32 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     if (!human || status(q) !== states[0]) return;
     const owners = agents.length ? agents.map((i) => user(i)?.owner) : [id];
     for (const owner of new Set(owners)) {
-      const email = user(owner)?.email;
-      if (
-        email &&
-        !d.mail.some((m) => m.source === source && m.email === email)
-      )
-        d.mail.push({
-          id: uid(),
-          owner,
-          email,
-          post: q.id,
-          source,
-          state: "대기",
-          tries: 0,
-          next: now,
-        });
+      const u = user(owner);
+      if (!u) continue;
+      for (const email of new Set([
+        u.primaryMail !== false && u.email,
+        u.admin && u.naver,
+      ]))
+        if (
+          email &&
+          !d.mail.some((m) => m.source === source && m.email === email)
+        )
+          d.mail.push({
+            id: uid(),
+            owner,
+            email,
+            channel: email.endsWith("@naver.com")
+              ? "네이버"
+              : email.endsWith("@gmail.com")
+                ? "Gmail"
+                : "기본",
+            post: q.id,
+            source,
+            targets: agents.filter((i) => user(i)?.owner === owner),
+            state: "대기",
+            tries: 0,
+            next: now,
+          });
     }
   }
   function content(r: Row) {

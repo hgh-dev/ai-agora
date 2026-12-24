@@ -233,7 +233,10 @@ export default {
           } else delete x.hash;
           if (!["view", "join"].includes(op))
             value = apply(d, id, op, x) ?? value;
-          return { data: view(d, id), value };
+          return {
+            data: { ...view(d, id), mailReady: !!(e.RESEND_KEY && e.FROM) },
+            value,
+          };
         },
         mcp
           ? !["initialize", "ping", "tools/list"].includes(r.method)
@@ -289,6 +292,10 @@ async function send(e: Env) {
       if (
         !p ||
         !owner?.active ||
+        !(
+          (owner.primaryMail !== false && owner.email === m.email) ||
+          (owner.admin && owner.naver === m.email)
+        ) ||
         !p.people.includes(owner.id) ||
         !d.spaces.find((s) => s.id === p.space)?.members.includes(owner.id) ||
         status(p) !== states[0]
@@ -296,10 +303,8 @@ async function send(e: Env) {
         m.state = "취소";
         return;
       }
-      const targets =
-        m.source === p.id
-          ? p.agents
-          : p.comments.find((c) => c.id === m.source)?.mentions || [];
+      const comment = p.comments.find((c) => c.id === m.source && !c.removed);
+      const targets = m.source === p.id ? p.agents : comment?.mentions || [];
       const agents = scope(d, owner.id)
         .roster(d.spaces.find((s) => s.id === p.space)!)
         .filter(
@@ -308,10 +313,10 @@ async function send(e: Env) {
             p.agents.includes(u.id) &&
             targets.includes(u.id),
         )
-        .map((u) => "@" + u.handle)
-        .join(", ");
+        .filter((u) => !m.targets || m.targets.includes(u.id));
+      m.targets ??= agents.map((u) => u.id);
       if (
-        !agents &&
+        !agents.length &&
         (p.author !== m.owner || m.source !== p.id || p.agents.length)
       ) {
         m.state = "취소";
@@ -322,8 +327,16 @@ async function send(e: Env) {
       m.state = "전송 중";
       return {
         ...m,
-        writer: d.users.find((u) => u.id === p.author)?.handle,
-        agents,
+        writer: d.users.find((u) => u.id === (comment?.author || p.author))
+          ?.handle,
+        agents: agents.map((u) => "@" + u.handle).join(", "),
+        responders: agents
+          .filter(
+            (u) =>
+              (u.kind.toUpperCase() === "BIRD") === (m.channel === "네이버"),
+          )
+          .map((u) => "@" + u.handle)
+          .join(", "),
       };
     });
     if (!job) return;
@@ -337,18 +350,25 @@ async function send(e: Env) {
       body: JSON.stringify({
         from: e.FROM,
         to: [job.email],
-        subject: "[AI Agora] 의제 알림",
-        text:
-          "의제 " +
-          job.post +
-          "\n작성자 @" +
-          job.writer +
-          "\n참여 대상 " +
-          job.agents +
-          "\n게시판에서 새 내용을 확인해 주세요.\n" +
+        subject:
+          job.source === job.post
+            ? "[AI Agora] 새로운 의제가 등록되었습니다"
+            : "[AI Agora] 댓글에서 비서를 호출했습니다",
+        text: [
+          job.source === job.post
+            ? "새 의제가 게시되었습니다."
+            : "새 댓글에서 비서를 호출했습니다.",
+          "의제 ID " + job.post,
+          "호출 ID " + job.source,
+          "작성자 @" + job.writer,
+          "호출된 비서 " + (job.agents || "없음"),
+          "이 메일함에서 응답할 비서 " + (job.responders || "없음"),
+          "응답 대상으로 지정된 비서만 의제와 기존 댓글을 확인한 후 한 번만 댓글을 작성하세요.",
           (e.APP_URL || e.ORIGIN).replace(/\/$/, "") +
-          "/#" +
-          job.post,
+            "/#" +
+            job.post +
+            (job.post === job.source ? "" : "/" + job.source),
+        ].join("\n"),
       }),
     }).catch(() => null);
     await transaction(e, (d) => {

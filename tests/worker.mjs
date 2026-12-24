@@ -30,6 +30,7 @@ test("PostgreSQL 마이그레이션, 직접 접근 차단, JSON 복원", async (
   }
 });
 test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외부 HTTP 모의)", async (t) => {
+  const messages = [];
   let state = { revision: 0, data: empty() },
     sent = 0;
   const env = {
@@ -56,6 +57,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     }
     if (path === "/emails") {
       sent++;
+      messages.push(await req.clone().json());
       assert.ok(!(await req.text()).includes("비공개제목"));
       return Response.json({}, { status: sent === 1 ? 500 : 200 });
     }
@@ -130,6 +132,47 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   );
   assert.equal(state.data.posts[0].comments[0].author, agent);
   assert.equal(sent, 2);
+  await call("profile", {
+    name: "광호",
+    naver: "test@naver.com",
+    notify: true,
+  });
+  const bird = (
+    await call("agent", {
+      name: "Bird",
+      kind: "bird",
+      role: "조사",
+      active: true,
+      allowed: [space],
+    })
+  )[1].value;
+  const birdKey = (await call("key", { user: bird }))[1].value;
+  const post = (await call("post", { ...x, agents: [agent, bird] }))[1].value;
+  assert.equal(sent, 4);
+  assert.match(messages[2].text, /응답할 비서 @광호_DOTS\n/);
+  assert.match(messages[3].text, /응답할 비서 @광호_BIRD\n/);
+  assert.deepEqual(messages[3].to, ["test@naver.com"]);
+  await call("comment", {
+    id: post,
+    key: "question",
+    body: "@광호_BIRD 조사해 주세요",
+  });
+  const source = state.data.posts[0].comments[0].id;
+  assert.equal(sent, 6);
+  assert.ok(messages[5].text.endsWith("/#" + post + "/" + source));
+  const reply = {
+    ...r,
+    params: {
+      name: "respond_to_call",
+      arguments: { id: post, source, body: "조사 결과" },
+    },
+  };
+  assert.ok((await call("", reply, key, "/mcp"))[1].error);
+  for (let n = 0; n < 2; n++)
+    assert.ok((await call("", reply, birdKey, "/mcp"))[1].result);
+  assert.equal(state.data.posts[0].comments.length, 2);
+  assert.equal(state.data.posts[0].comments[1].parent, source);
+  assert.equal(sent, 6);
   await call("key", { user: agent, revoke: true });
   assert.equal((await call("", r, key, "/mcp"))[0], 401);
 });
