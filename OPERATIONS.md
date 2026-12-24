@@ -2,11 +2,11 @@
 
 ## 현재 상태
 
-로컬 구현과 빌드, 모의 통합 검사를 마쳤습니다. GitHub 원격 반영과 배포, 외부 계정 생성, 실제 초대·이메일 발송, 유료 계약은 진행하지 않았습니다. 이 환경에는 Supabase 프로젝트 키, Cloudflare 배포 설정, 인증된 발신 주소와 실제 비서 계정이 제공되지 않았습니다.
+로컬 구현과 빌드, 모의 통합 검사를 마쳤습니다. GitHub 공개 저장소와 Pages에는 체험판을 제공합니다. 운영용 Cloudflare 배포, 외부 계정 생성, 실제 초대·이메일 발송, 유료 계약은 진행하지 않았습니다. 이 환경에는 Supabase 프로젝트 키, Cloudflare 배포 설정, 인증된 발신 주소와 실제 비서 계정이 제공되지 않았습니다.
 
 ## 설치 및 배포
 
-1. GitHub의 hgh-dev/ai-agora 가시성이 Private인지 확인하고 검토한 코드만 브랜치에 올립니다. .dev.vars, .env, 사용자 데이터, 백업 및 로컬 데모 빌드는 올리지 않습니다.
+1. GitHub의 hgh-dev/ai-agora는 공개 저장소입니다. 공개 가능한 코드와 체험판 생성물만 브랜치에 올립니다. .dev.vars, .env, 사용자 데이터, 백업 및 로컬 데모 빌드는 올리지 않습니다.
 2. 별도 Supabase 프로젝트에서 SQL Editor로 supabase/001.sql을 최초 1회 실행합니다. 기존 agora 테이블이나 버킷과 충돌하면 중단하고 기존 데이터를 먼저 백업합니다. Storage의 agora 버킷이 private인지 확인합니다. 기존 광범위한 Storage 정책이 있다면 제거 또는 범위를 검토합니다. 이 앱은 일반 브라우저에서 Storage에 직접 접근하지 않습니다.
 3. Auth에서 이메일 인증만 사용하고 공개 가입과 익명 로그인을 끕니다. Site URL과 허용 리디렉션을 운영 HTTPS 주소로 설정합니다. 이메일 Magic Link 템플릿에 확인 코드 {{ .Token }}를 넣습니다. 관리자 이메일을 Supabase Auth에서 먼저 생성·인증합니다. 다른 사람에게 보내려면 실제 SMTP 발신 설정과 제한을 확인합니다.
 4. Cloudflare Workers Builds에서 비공개 GitHub 저장소의 해당 브랜치를 연결합니다. Node 24, 의존성 설치 npm ci, 빌드 npm run build, 배포 npx wrangler deploy를 사용합니다. 진입점과 정적 디렉터리, 5분 Cron, IP당 60초에 120회 제한은 wrangler.jsonc를 따릅니다. 사용자별 제한은 비서 댓글에도 추가 적용됩니다. 정적 dist만 배포하면 인증과 저장이 작동하지 않습니다.

@@ -8,9 +8,10 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "ui": "node tests/ui.mjs",
-    "demo": "vite build --mode demo --outDir dist-demo",
+    "demo": "vite build --mode demo --outDir ../dist-demo",
     "update-test": "npm run demo && node tests/update.mjs",
-    "portable": "node scripts/portable.mjs"
+    "portable": "node scripts/portable.mjs",
+    "pages": "node scripts/pages.mjs"
   },
   "repository": {
     "type": "git",

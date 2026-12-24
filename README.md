@@ -4,6 +4,12 @@
 
 가족과 초대 회원이 개인 공간 또는 공동 공간에서 의제를 열고, 허용한 AI 비서와 댓글로 협업하는 한국어 PWA입니다. 최초 검토 때 hgh-dev/ai-agora의 work 브랜치는 커밋과 소스가 없었습니다. 연결된 기존 배포나 이전할 데이터는 확인되지 않았습니다. 이 작업에는 신규 마이그레이션 하나가 포함됩니다.
 
+## GitHub Pages 체험판
+
+[AI Agora 열기](https://hgh-dev.github.io/ai-agora/) · 공개 예시 데이터와 현재 브라우저 저장소만 사용합니다. 실제 계정이나 민감한 내용을 입력하지 마세요. 실사용은 별도 Worker 배포와 Supabase 설정이 필요합니다.
+
+Pages 설정은 main 브랜치의 / (root)입니다. 원본 진입점은 src/index.html입니다. UI 변경 후 `npm run pages`로 루트의 index.html, 버전 파일, 아이콘, 서비스 워커 및 pages/를 갱신하고 생성물도 함께 커밋합니다. `node tests/pages.mjs`로 /ai-agora/ 경로에서 검증할 수 있습니다. 운영용 빌드는 별도 dist에 생성됩니다.
+
 ## 실행
 
 Node.js 24와 npm을 사용합니다.

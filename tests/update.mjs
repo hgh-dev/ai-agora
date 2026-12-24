@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const server = await preview({
-  build: { outDir: "dist-demo" },
+  build: { outDir: "../dist-demo" },
   preview: { port: 4182, strictPort: true },
 });
 const b = await chromium.launch({

@@ -965,3 +965,4 @@ details > div {
     min-height: 40px;
   }
 }
+.demo-notice { font-size: 13px; color: var(--sub); margin-bottom: 14px; word-break: keep-all; }

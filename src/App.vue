@@ -498,7 +498,7 @@ async function refresh() {
   if (location.protocol !== "file:" && import.meta.env.PROD)
     try {
       const latest = await (
-        await fetch("/version.json", { cache: "no-store" })
+        await fetch(import.meta.env.BASE_URL + "version.json", { cache: "no-store" })
       ).json();
       if (
         latest !== build &&
@@ -549,7 +549,7 @@ onMounted(async () => {
     import.meta.env.PROD &&
     "serviceWorker" in navigator
   )
-    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+    navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js", { updateViaCache: "none" });
   try {
     if (await init()) {
       await run();
@@ -574,7 +574,7 @@ async function copyGuide() {
 }
 async function signout() {
   await logout();
-  location.replace("/");
+  location.replace(import.meta.env.BASE_URL);
 }
 </script>
 <template>
@@ -703,6 +703,7 @@ async function signout() {
         </button>
       </header>
       <div class="wrap" v-if="room">
+        <p v-if="demo" class="demo-notice">체험판 · 예시 데이터입니다. 변경 내용은 이 브라우저에만 저장됩니다.</p>
         <template v-if="!post">
           <section class="hero">
             <h1>{{ nav[page] }}</h1>
