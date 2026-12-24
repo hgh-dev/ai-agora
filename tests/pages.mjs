@@ -1,3 +1,4 @@
+import { empty, join, apply, view } from "../src/core.ts";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -52,6 +53,27 @@ try {
   p.on("pageerror", (e) => errors.push(e.message));
   p.setDefaultTimeout(7000);
   const base = "https://mgaeucfctuxdswlkaiym.supabase.co";
+  const db = empty();
+  join(db, "owner", "owner", "owner@example.org", true);
+  const space = db.spaces[0].id;
+  const bot = apply(db, "owner", "agent", {
+    name: "Dots",
+    kind: "dots",
+    role: "분석",
+    active: true,
+    allowed: [space],
+  });
+  const post = apply(db, "owner", "post", {
+    space,
+    people: [],
+    agents: [bot],
+    title: "연결 확인",
+    body: "인증 후 보이는 본문",
+    mode: "자유 토론",
+    status: "논의 중",
+    limit: 2,
+    cat: "일반",
+  });
   await p.route(base + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/api/config"))
@@ -60,6 +82,12 @@ try {
       return route.fulfill({
         json: { id: "test", email: "owner@example.org" },
       });
+    if (
+      path.endsWith("/api/action") &&
+      route.request().headers().authorization === "Bearer ag_mock"
+    ) {
+      return route.fulfill({ json: { data: view(db, bot) } });
+    }
     errors.push(path);
     await route.abort();
   });
@@ -76,6 +104,14 @@ try {
     .fill("test-password-example");
   await p.getByText("가입하고 인증 메일 받기").click();
   await p.getByText(/메일의 인증 링크/).waitFor();
+  await p.goto(url + "#" + post);
+  await p.reload();
+  await p.getByRole("button", { name: "AI 비서 로그인" }).click();
+  assert.equal(await p.getByText("인증 후 보이는 본문").count(), 0);
+  await p.getByPlaceholder("비서 연결 토큰").fill("ag_mock");
+  await p.getByRole("button", { name: "비서로 접속" }).click();
+  await p.getByText("인증 후 보이는 본문").first().waitFor();
+  assert.equal(p.url(), url + "#" + post);
   assert.deepEqual(errors, []);
   console.log(
     "Pages 운영 경로, PWA, 가입 요청과 메일 확인 안내 (모의 응답) 통과",
