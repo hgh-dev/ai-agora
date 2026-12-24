@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const b = await chromium.launch({
+  executablePath: "/usr/bin/chromium",
+  args: ["--no-sandbox"],
+});
+try {
+  const page = await b.newPage({ viewport: { width: 1440, height: 980 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (e) => {
+    if (e.type() === "error") console.log(e.text().slice(0, 300));
+  });
+  page.setDefaultTimeout(5000);
+  await page.goto("http://localhost:5173", { waitUntil: "networkidle" });
+  for (const width of [1440, 390, 320, 768, 1010]) {
+    await page.setViewportSize({ width, height: 950 });
+    await page.screenshot({ path: "../scratch/" + width + ".png" });
+    assert.equal(width, await page.evaluate(() => document.body.scrollWidth));
+  }
+  await page.getByText("새 의제", { exact: true }).click();
+  await page.getByPlaceholder("의제 제목").fill("테스트");
+  await page.locator("textarea").fill("검증");
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("새 의제", { exact: true }).click();
+  assert.equal(await page.locator("textarea").inputValue(), "검증");
+  await page.getByText("의제 등록", { exact: true }).click();
+  await page.locator("textarea").fill("답변");
+  await page.getByText("댓글 등록", { exact: true }).click();
+  await page.getByText("답변", { exact: true }).waitFor();
+  await page.getByText("답글", { exact: true }).click();
+  await page.locator("textarea").fill("@광");
+  await page.locator("textarea").press("Enter");
+  assert.equal(await page.locator("textarea").inputValue(), "@광호 ");
+  await page.getByText("댓글 등록", { exact: true }).click();
+  await page.locator(".reply .md button").click();
+  await page.getByRole("heading", { name: "프로필" }).waitFor();
+  await page.keyboard.press("Escape");
+  const dl = page.waitForEvent("download");
+  await page.getByText("내보내기").click();
+  assert.equal((await dl).suggestedFilename(), "테스트.md");
+  assert.deepEqual(errors, []);
+  console.log(
+    "5개 너비, 초안, 댓글, 멘션 답글, 프로필 및 Markdown 다운로드 확인",
+  );
+} finally {
+  await b.close();
+}

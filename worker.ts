@@ -1,0 +1,307 @@
+import { createClient } from "@supabase/supabase-js";
+import {
+  type DB,
+  type Row,
+  uid,
+  check,
+  scope,
+  join,
+  apply,
+  view,
+  status,
+  states,
+} from "./src/core.ts";
+import { rpc } from "./src/mcp.ts";
+type Env = {
+  SUPABASE_URL: string;
+  SERVICE_KEY: string;
+  PUBLISHABLE_KEY: string;
+  ADMIN_EMAIL: string;
+  RESEND_KEY: string;
+  FROM: string;
+  ORIGIN: string;
+  ASSETS: Fetcher;
+  RATE: RateLimit;
+};
+const client = (e: Env) =>
+  createClient(e.SUPABASE_URL, e.SERVICE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+const digest = async (t: string) =>
+  Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)),
+    ),
+    (v) => v.toString(16).padStart(2, "0"),
+  ).join("");
+async function transaction(e: Env, fn: (d: DB) => any, write = true) {
+  const table = client(e).from("agora");
+  for (let n = 0; n < 4; n++) {
+    const { data: row, error } = await table.select("*").eq("id", 1).single();
+    check(row && !error, "데이터베이스 연결 오류");
+    const result = await fn(row.data);
+    if (!write) return result;
+    const res = await table
+      .update({ revision: row.revision + 1, data: row.data })
+      .eq("id", 1)
+      .eq("revision", row.revision)
+      .select("revision");
+    check(!res.error, "저장 오류");
+    if (res.data?.length) return result;
+  }
+  throw Error("동시 변경이 많습니다. 다시 시도하세요.");
+}
+const headers = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+const json = (data: any, status = 200) =>
+  Response.json(data, { headers, status });
+export default {
+  async fetch(req: Request, e: Env, ctx: ExecutionContext) {
+    const url = new URL(req.url),
+      path = url.pathname,
+      mcp = path === "/mcp";
+    if (!path.startsWith("/api/") && !mcp) return e.ASSETS.fetch(req);
+    if (path === "/api/config")
+      return json({ url: e.SUPABASE_URL, key: e.PUBLISHABLE_KEY });
+    if (req.method !== "POST")
+      return new Response(null, { status: 405, headers: { Allow: "POST" } });
+    if (req.headers.has("origin") && req.headers.get("origin") !== e.ORIGIN)
+      return json({}, 403);
+    if (
+      e.RATE &&
+      !(
+        await e.RATE.limit({
+          key: req.headers.get("CF-Connecting-IP") || "local",
+        })
+      ).success
+    )
+      return json({ error: "잠시 후 다시 시도하세요." }, 429);
+    const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
+    if (!token) return json({}, 401);
+    let r: Row = {},
+      authenticated = false;
+    try {
+      const api = client(e),
+        bucket = api.storage.from("agora");
+      const ai = token.startsWith("ag_"),
+        hash = ai ? await digest(token) : "",
+        human = ai ? null : (await api.auth.getUser(token)).data.user;
+      if ((!ai && !human?.email_confirmed_at) || (mcp && !ai))
+        return json({ error: "인증이 필요합니다." }, 401);
+      const upload = path === "/api/upload",
+        size = Number(req.headers.get("content-length"));
+      check(
+        size > 0 && size <= (upload ? 5242880 : 500000),
+        "요청 크기를 확인하세요.",
+      );
+      if (!upload) r = await req.json();
+      const { op, x = {} } = r;
+      const identify = (d: DB) => {
+        let id = ai
+          ? d.users.find(
+              (u) => u.owner && u.hash === hash && u.expires > Date.now(),
+            )?.id
+          : human!.id;
+        if (!ai && !d.users.some((u) => u.id === id)) {
+          const email = human!.email!.toLowerCase(),
+            admin = email === e.ADMIN_EMAIL?.toLowerCase();
+          check(
+            admin || d.invites.some((i) => i.email === email),
+            "초대받은 계정만 이용할 수 있습니다.",
+          );
+          if (op !== "join") throw Error("회원 등록");
+          join(d, id, x.handle, email, admin);
+          d.invites = d.invites.filter((i) => i.email !== email);
+        }
+        check(id);
+        scope(d, id);
+        authenticated = true;
+        return id;
+      };
+      if (upload) {
+        const id = await transaction(e, identify, false),
+          file = uid(),
+          name = decodeURIComponent(req.headers.get("X-Name") || "파일").slice(
+            0,
+            160,
+          );
+        check(!ai && name && !/[\r\n]/.test(name));
+        check(
+          /\.(png|jpe?g|webp|gif|pdf|txt|md|csv|xlsx|docx|pptx)$/i.test(name),
+          "지원하지 않는 파일입니다.",
+        );
+        const res = await bucket.upload(file, await req.arrayBuffer(), {
+          contentType: "application/octet-stream",
+        });
+        check(!res.error, "업로드 실패");
+        await transaction(e, (d) => {
+          identify(d);
+          d.files.push({ id: file, name, owner: id });
+        });
+        return json({ id: file, name });
+      }
+      if (path === "/api/file") {
+        const f = await transaction(
+          e,
+          (d) => {
+            const { posts } = scope(d, identify(d));
+            return posts
+              .flatMap((p) => [p, ...p.comments])
+              .flatMap((c) => c.files || [])
+              .find((f) => f.id === x.file);
+          },
+          false,
+        );
+        check(f);
+        const { data } = await bucket.download(f.id);
+        check(data);
+        return new Response(data, {
+          headers: {
+            ...headers,
+            "Content-Disposition":
+              "attachment; filename*=UTF-8''" + encodeURIComponent(f.name),
+            "Content-Type": "application/octet-stream",
+          },
+        });
+      }
+      const result = await transaction(
+        e,
+        async (d) => {
+          const id = identify(d);
+          if (mcp) {
+            if (r.method?.startsWith("notifications/")) return null;
+            return rpc(d, id, r);
+          }
+          let value;
+          if (op === "key" && !x.revoke) {
+            value = "ag_" + uid() + uid();
+            x.hash = await digest(value);
+          } else delete x.hash;
+          if (!["view", "join"].includes(op))
+            value = apply(d, id, op, x) ?? value;
+          return { data: view(d, id), value };
+        },
+        mcp
+          ? !["initialize", "ping", "tools/list"].includes(r.method)
+          : op !== "view",
+      );
+      if (!mcp && op === "invite") {
+        const { error } = await api.auth.admin.inviteUserByEmail(
+          x.email.trim(),
+          { redirectTo: e.ORIGIN },
+        );
+        if (error)
+          return json(
+            {
+              error:
+                "허용 목록에 저장했지만 초대 메일 발송에 실패했습니다. Auth 계정을 확인하세요.",
+            },
+            400,
+          );
+      }
+      if (!mcp && ["post", "comment"].includes(op)) ctx.waitUntil(send(e));
+      return result === null
+        ? new Response(null, { status: 202 })
+        : json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "요청 실패";
+      if (mcp && authenticated)
+        return json({
+          jsonrpc: "2.0",
+          id: r.id,
+          error: { code: -32602, message },
+        });
+      return json({ error: message }, mcp ? 401 : 400);
+    }
+  },
+  async scheduled(_: ScheduledController, e: Env) {
+    await send(e);
+  },
+};
+async function send(e: Env) {
+  if (!e.RESEND_KEY || !e.FROM) return;
+  for (let n = 0; n < 5; n++) {
+    const job = await transaction(e, (d) => {
+      const m = d.mail.find(
+        (m) =>
+          m.tries < 3 &&
+          m.state !== "발송" &&
+          m.state !== "취소" &&
+          m.next <= Date.now(),
+      );
+      if (!m) return;
+      const p = d.posts.find((p) => p.id === m.post),
+        owner = d.users.find((u) => u.id === m.owner);
+      if (
+        !p ||
+        !owner?.active ||
+        !p.people.includes(owner.id) ||
+        !d.spaces.find((s) => s.id === p.space)?.members.includes(owner.id) ||
+        status(p) !== states[0]
+      ) {
+        m.state = "취소";
+        return;
+      }
+      const targets =
+        m.source === p.id
+          ? p.agents
+          : p.comments.find((c) => c.id === m.source)?.mentions || [];
+      const agents = scope(d, owner.id)
+        .roster(d.spaces.find((s) => s.id === p.space)!)
+        .filter(
+          (u) =>
+            u.owner === m.owner &&
+            p.agents.includes(u.id) &&
+            targets.includes(u.id),
+        )
+        .map((u) => "@" + u.handle)
+        .join(", ");
+      if (
+        !agents &&
+        (p.author !== m.owner || m.source !== p.id || p.agents.length)
+      ) {
+        m.state = "취소";
+        return;
+      }
+      m.next = Date.now() + 300000;
+      m.tries++;
+      m.state = "전송 중";
+      return {
+        ...m,
+        writer: d.users.find((u) => u.id === p.author)?.handle,
+        agents,
+      };
+    });
+    if (!job) return;
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + e.RESEND_KEY,
+        "Content-Type": "application/json",
+        "Idempotency-Key": job.id,
+      },
+      body: JSON.stringify({
+        from: e.FROM,
+        to: [job.email],
+        subject: "[AI Agora] 의제 알림",
+        text:
+          "의제 " +
+          job.post +
+          "\n작성자 @" +
+          job.writer +
+          "\n참여 대상 " +
+          job.agents +
+          "\n게시판에서 새 내용을 확인해 주세요.\n" +
+          e.ORIGIN +
+          "/#" +
+          job.post,
+      }),
+    }).catch(() => null);
+    await transaction(e, (d) => {
+      const m = d.mail.find((m) => m.id === job.id)!;
+      m.state = res?.ok ? "발송" : m.tries >= 3 ? "실패" : "재시도";
+    });
+  }
+}

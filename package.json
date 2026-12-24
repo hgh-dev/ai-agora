@@ -1,0 +1,49 @@
+{
+  "name": "ai-agora",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test tests/core.mjs tests/worker.mjs",
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "ui": "node tests/ui.mjs",
+    "demo": "vite build --mode demo --outDir dist-demo",
+    "update-test": "npm run demo && node tests/update.mjs",
+    "portable": "node scripts/portable.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hgh-dev/ai-agora.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/hgh-dev/ai-agora/issues"
+  },
+  "homepage": "https://github.com/hgh-dev/ai-agora#readme",
+  "dependencies": {
+    "@fontsource-variable/noto-sans-kr": "^5.3.2",
+    "@lobehub/icons-static-svg": "^1.107.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "dompurify": "^3.5.2",
+    "lucide-vue-next": "^1.0.0",
+    "marked": "^18.4.4",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@electric-sql/pglite": "^0.6.4",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vue-tsc": "^3.4.4",
+    "wrangler": "^4.177.0"
+  }
+}
