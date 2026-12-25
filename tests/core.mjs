@@ -196,3 +196,16 @@ test("답변 대기는 읽은 후에도 유지되며 소유자와 비서만 조�
   apply(d, "a", "status", { id, status: "일시정지" });
   assert.equal(view(d, a).pending.length, 0);
 });
+test("기존 의제에 작성자가 멘션한 내 비서만 초대", () => {
+  const { d, id, space, b } = setup();
+  d.users.find(u => u.id === "a").notify = true;
+  const muse = apply(d,"a","agent",{kind:"MUSE",name:"Meta Muse",role:"기획",active:true,allowed:[space]});
+  const x = {id, body:"@광호_MUSE 확인", key:"invite", inviteAgents:[muse]};
+  assert.equal(view(d,muse).posts.length,0);
+  for (const actor of ["b", b]) assert.throws(() => apply(d,actor,"comment",x));
+  apply(d,"a","comment",{...x,key:"plain",body:"일반 댓글"});
+  assert.equal(view(d,muse).posts.length,0);
+  apply(d,"a","comment",x);
+  assert.equal(view(d,muse).posts[0].comments.length,2);
+  assert.ok(d.mail.at(-1).targets.includes(muse));
+});

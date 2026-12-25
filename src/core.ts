@@ -657,7 +657,13 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         key,
       };
       content(r);
-      const targets = notify(p, r, [p.author, parent?.author].filter(Boolean));
+      // Only the author can add their own eligible assistants via a new mention.
+      const invite = ids(x.inviteAgents ?? [], available.filter(u =>
+        human && !c && p.author === id && u.owner === id
+      ).map(u => u.id));
+      const agentsAfter = [...new Set([...p.agents, ...invite])];
+      const targets = notify({ ...p, agents: agentsAfter }, r, [p.author, parent?.author].filter(Boolean));
+      p.agents = agentsAfter.filter(i => p.agents.includes(i) || targets.includes(i));
       if (!c) {
         p.comments.push(r);
         const agents = targets.filter((i) => i !== id && user(i)?.owner);

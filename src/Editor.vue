@@ -23,7 +23,8 @@ function suggest() {
     m = e.value.slice(0, e.selectionStart).match(/@([가-힣\w]*)$/);
   matches.value = m
     ? props.users.filter((u) =>
-        u.handle.toLowerCase().includes(m[1].toLowerCase()),
+        [u.handle, u.name, u.kind === "MUSE" ? "메타뮤즈" : ""]
+          .some(value => value?.toLowerCase().includes(m[1].toLowerCase())),
       )
     : [];
   if (
@@ -54,7 +55,10 @@ async function insert(text: string, end = "", mention = false) {
   if (text === "@") suggest();
 }
 function choose(item: any) {
-  if (!item.group) return insert("@" + item.handle + " ", "", true);
+  if (!item.group) {
+    if (item.owner) emit("includeAssistants", [item.id]);
+    return insert("@" + item.handle + " ", "", true);
+  }
   const e = el.value!;
   const start = e.value.lastIndexOf("@", e.selectionStart - 1);
   if (start < 0) return;

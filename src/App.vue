@@ -356,9 +356,9 @@ function includeAssistants(ids: string[]) {
 const participants = computed(() =>
   roster.value.filter(
     (u) =>
-      [...(form.value.people || []), ...(form.value.agents || [])].includes(
+      (u.owner === me.value.id || [...(form.value.people || []), ...(form.value.agents || [])].includes(
         u.id,
-      ) &&
+      )) &&
       (!u.owner || form.value.people?.includes(u.owner)),
   ),
 );
@@ -388,11 +388,28 @@ function savePost() {
     },
   );
 }
+const commentUsers = computed(() => {
+  const p = post.value;
+  if (!p) return [];
+  return roster.value.filter(u =>
+    p.agents.includes(u.id) || p.people.includes(u.id) ||
+    (!reply.value.comment && p.author === me.value.id && u.owner === me.value.id)
+  );
+});
+const invitations = computed(() => {
+  const handles = new Set(Array.from(
+    String(reply.value.body).matchAll(/(?:^|[^\p{L}\d_])@([\p{L}\d_]+)/gu),
+    m => m[1].toLowerCase(),
+  ));
+  return commentUsers.value.filter(u => u.owner === me.value.id &&
+    !post.value?.agents.includes(u.id) && handles.has(u.handle.toLowerCase()));
+});
 function send() {
   run(
     "comment",
     {
       ...reply.value,
+      inviteAgents: invitations.value.map(u => u.id),
       id: focus.value,
       files: reply.value.files.map((f) => f.id),
     },
@@ -1103,12 +1120,8 @@ async function signout() {
               </button>
               <Editor
                 v-model="reply.body"
-                :assistants="roster.filter(u => u.owner === me.id && post!.agents.includes(u.id))"
-                :users="
-                  roster.filter((u) =>
-                    [...post!.agents, ...post!.people].includes(u.id),
-                  )
-                "
+                :assistants="commentUsers.filter(u => u.owner === me.id)"
+                :users="commentUsers"
                 @upload="upload($event, reply)"
               />
               <button
@@ -1117,7 +1130,11 @@ async function signout() {
               >
                 {{ f.name }} <X />
               </button>
+              <small v-if="invitations.length" role="status">
+                {{ invitations.map(u => u.name).join(", ") }} 초대 예정 · 댓글을 등록하면 이 의제의 본문과 이전 댓글, 첨부파일을 볼 수 있습니다.
+              </small>
               <button class="primary push" :disabled="busy" @click="send">
+                <template v-if="invitations.length">초대 및 </template>
                 댓글 {{ reply.comment ? "수정" : "등록" }}
               </button>
             </div>

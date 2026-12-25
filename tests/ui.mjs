@@ -31,11 +31,11 @@ try {
   const group = page.getByRole("button", { name: /내 비서 모두 선택/ });
   await editor.fill("@광호_DOTS @");
   await group.click();
-  const expected = "@광호_DOTS @광호_GEMINI @광호_PICKLE @광호_BIRD ";
+  const expected = "@광호_DOTS @광호_GEMINI @광호_PICKLE @광호_BIRD @광호_MUSE ";
   assert.equal(await editor.inputValue(), expected);
   assert.equal(
     await page.locator(".chip input:checked:not(:disabled)").count(),
-    4,
+    5,
   );
   await editor.fill("검증");
   await page.reload({ waitUntil: "networkidle" });
@@ -44,8 +44,14 @@ try {
   assert.ok(await urgent.isChecked());
   assert.ok(await hidden.isChecked());
   assert.equal(await page.locator("textarea").inputValue(), "검증");
+  await page.locator("label.chip").filter({hasText:"MUSE"}).locator("input").uncheck();
   await page.getByText("의제 등록", { exact: true }).click();
   await page.getByText("댓글 메일 · 모든 댓글과 답글").waitFor();
+  await editor.fill("@메타");
+  await editor.press("Enter");
+  assert.equal(await editor.inputValue(), "@광호_MUSE ");
+  await page.getByText("초대 및 댓글 등록").click();
+  await page.getByText("댓글 등록", {exact:true}).waitFor();
   await editor.fill("@");
   await group.waitFor();
   await editor.press("Enter");
@@ -53,7 +59,7 @@ try {
   await editor.fill("답변");
   await page.getByText("댓글 등록", { exact: true }).click();
   await page.getByText("답변", { exact: true }).waitFor();
-  await page.getByText("답글", { exact: true }).click();
+  await page.getByText("답글", { exact: true }).last().click();
   await editor.fill("@");
   await group.click();
   assert.equal(await editor.inputValue(), expected);
