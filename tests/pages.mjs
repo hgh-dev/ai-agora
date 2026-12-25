@@ -175,6 +175,19 @@ try {
   });
   await p.goto(url);
   await p.reload();
+  const parent = db.posts[0].comments[0].id;
+  apply(db, "owner", "comment", {id: post, parent, key:"reply", body:"답글 확인"});
+  const child = db.posts[0].comments[1].id;
+  db.mail = [post, parent, child].map((source, i) => ({
+    post, source, owner:"owner", channel:"Gmail", state:["발송","대기","실패"][i],
+  }));
+  await p.goto(url + "#" + post);
+  await p.getByText("Gmail 발송", {exact:true}).waitFor();
+  assert.equal(await p.locator(".comment").getByText("Gmail 발송", {exact:true}).count(), 0);
+  await p.locator("#comment-" + parent).getByText("Gmail 발송 미연결", {exact:true}).waitFor();
+  await p.locator("#comment-" + child).getByText("Gmail 실패", {exact:true}).waitFor();
+  await p.goto(url);
+  await p.reload();
   await p.locator("button.side").filter({ hasText: "Dots" }).click();
   await p.getByPlaceholder("예) Gwangho_DOTS").fill("Gwangho_DOTS");
   await p

@@ -270,8 +270,9 @@ export function view(d: DB, id: string) {
           posts.some((p) => p.id === m.post && p.author === id) ||
           m.owner === id,
       )
-      .map(({ post, state, tries, owner, channel }) => ({
+      .map(({ post, source, state, tries, owner, channel }) => ({
         post,
+        source,
         state,
         tries,
         channel: owner === id ? channel : undefined,

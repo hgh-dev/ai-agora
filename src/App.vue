@@ -219,6 +219,20 @@ watch(
   },
   { immediate: true },
 );
+const mailBySource = computed(() => {
+  const groups = new Map<string, string[]>();
+  const current = data.value;
+  if (!current || demo || post.value?.author !== me.value.id) return groups;
+  for (const m of current.mail) {
+    if (m.post !== focus.value || !m.source) continue;
+    const entries = groups.get(m.source) ?? [];
+    const state = !current.mailReady && m.state === "대기" ? "발송 미연결" : m.state;
+    entries.push((m.channel || "메일") + " " + state);
+    groups.set(m.source, entries);
+  }
+  return groups;
+});
+
 let revision = 0;
 watch(() => post.value?.id, (id, _, cleanup) => {
   if (!id) return;
@@ -992,13 +1006,9 @@ async function signout() {
               >
                 {{ s === "논의 중" ? "재개" : s }}
               </button>
-              <small>{{
-                demo
-                  ? "데모 · 메일 미발송"
-                  : data.mail
-                      .filter((m) => m.post === focus)
-                      .map((m) => (m.channel || "메일") + " " + (!data.mailReady && m.state === "대기" ? "발송 미연결" : m.state))
-                      .join(" · ")
+              <small v-if="demo">데모 · 메일 미발송</small>
+              <small v-else-if="mailBySource.has(post.id)">{{
+                mailBySource.get(post.id)?.join(" · ")
               }}</small>
             </div>
             <button
@@ -1076,6 +1086,9 @@ async function signout() {
                   종합 의견 {{ c.final ? "해제" : "지정" }}
                 </button>
               </div>
+              <small v-if="mailBySource.has(c.id)">{{
+                mailBySource.get(c.id)?.join(" · ")
+              }}</small>
             </div>
             <div
               class="stack"
