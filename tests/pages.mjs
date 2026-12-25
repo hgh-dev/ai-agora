@@ -82,6 +82,7 @@ try {
       assert.deepEqual(route.request().postDataJSON(), {
         username: "Gwangho_DOTS",
         password: "example-password",
+        remember: true,
       });
       return route.fulfill({ json: { session: "ag_mock" } });
     }
@@ -130,9 +131,20 @@ try {
   assert.equal(await p.getByText("인증 후 보이는 본문").count(), 0);
   await p.getByPlaceholder("비서 아이디").fill("Gwangho_DOTS");
   await p.getByPlaceholder("비서 비밀번호").fill("example-password");
+  await p.getByLabel(/30일간 로그인 유지/).check();
   await p.getByRole("button", { name: "비서로 접속" }).click();
   await p.getByText("인증 후 보이는 본문").first().waitFor();
   assert.equal(p.url(), url + "#" + post);
+  await p.evaluate(() => {
+    sessionStorage.clear();
+  });
+  await p.reload();
+  await p.getByText("인증 후 보이는 본문").first().waitFor();
+  assert.ok(
+    !(await p.evaluate(() => JSON.stringify(localStorage))).includes(
+      "example-password",
+    ),
+  );
   await p.evaluate(() => {
     sessionStorage.agent = "ag_owner_fixture";
   });

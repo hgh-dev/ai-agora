@@ -60,6 +60,14 @@ const headers = {
 };
 const json = (data: any, status = 200) =>
   Response.json(data, { headers, status });
+function validAgent(u: Row, hash: string) {
+  return (
+    u.owner &&
+    u.active &&
+    ((u.hash === hash && u.expires > Date.now()) ||
+      u.sessions?.some((s: Row) => s.hash === hash && s.expires > Date.now()))
+  );
+}
 export default {
   async fetch(req: Request, e: Env, ctx: ExecutionContext) {
     const url = new URL(req.url),
@@ -129,14 +137,7 @@ export default {
         const actor = ai
           ? await transaction(
               e,
-              (d) =>
-                d.users.find(
-                  (u) =>
-                    u.owner &&
-                    u.active &&
-                    u.hash === hash &&
-                    u.expires > Date.now(),
-                )?.id,
+              (d) => d.users.find((u) => validAgent(u, hash))?.id,
               false,
             )
           : human!.id;
@@ -166,11 +167,7 @@ export default {
       if (!upload) r = JSON.parse(await payload.text());
       const { op, x = {} } = r;
       const identify = (d: DB) => {
-        let id = ai
-          ? d.users.find(
-              (u) => u.owner && u.hash === hash && u.expires > Date.now(),
-            )?.id
-          : human!.id;
+        let id = ai ? d.users.find((u) => validAgent(u, hash))?.id : human!.id;
         if (!ai && !d.users.some((u) => u.id === id)) {
           const email = human!.email!.toLowerCase(),
             admin = e.EDGE
@@ -303,13 +300,25 @@ export default {
               a.salt = uid();
               a.passwordHash = await passwordHash(x.password, a.salt);
             }
+            delete a.sessions;
             delete a.hash;
             delete a.expires;
             delete a.attempts;
           } else if (op === "agentLogout") {
             check(ai);
-            delete u.hash;
-            delete u.expires;
+            u.sessions = u.sessions?.filter(
+              (s: Row) => s.hash !== hash && s.expires > Date.now(),
+            );
+            if (u.hash === hash) {
+              delete u.hash;
+              delete u.expires;
+            }
+          } else if (op === "revokeSessions") {
+            const a = d.users.find((a) => a.id === x.user);
+            check(!ai && a && a.owner === id);
+            delete a.sessions;
+            delete a.hash;
+            delete a.expires;
           } else if (op === "stopInstant") {
             check(u.admin && !ai);
             delete u.instant;
@@ -675,7 +684,7 @@ async function agentLogin(e: Env, req: Request) {
   check(Number(req.headers.get("content-length")) <= 2048, failure);
   const raw = await req.text();
   check(raw.length <= 2048, failure);
-  const { username, password } = JSON.parse(raw);
+  const { username, password, remember } = JSON.parse(raw);
   check(
     typeof username === "string" &&
       typeof password === "string" &&
@@ -719,8 +728,12 @@ async function agentLogin(e: Env, req: Request) {
         a.salt === snapshot.salt,
       failure,
     );
-    a.hash = hash;
-    a.expires = Date.now() + 86400000;
+    a.sessions = [
+      ...(a.sessions || [])
+        .filter((s: Row) => s.expires > Date.now())
+        .slice(-4),
+      { hash, expires: Date.now() + (remember === true ? 30 : 1) * 86400000 },
+    ];
     a.last = Date.now();
     a.attempts = [];
   });

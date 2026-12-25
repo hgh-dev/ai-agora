@@ -46,7 +46,10 @@ export async function archive(api, mode, path) {
     });
     if (error) throw error;
   }
-  for (const u of data.users) delete u.hash;
+  for (const u of data.users) {
+    delete u.hash;
+    delete u.sessions;
+  }
   for (const m of data.mail) if (m.state !== "발송") m.state = "취소";
   const r = await api
     .from("agora")

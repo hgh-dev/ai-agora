@@ -6,6 +6,12 @@ export const edge =
     ? "https://mgaeucfctuxdswlkaiym.supabase.co/functions/v1/agora"
     : "";
 let auth: SupabaseClient | undefined;
+const remembered = "ai-agora-remembered-agent";
+function forgetAgent() {
+  if (localStorage.getItem(remembered) === sessionStorage.agent)
+    localStorage.removeItem(remembered);
+  delete sessionStorage.agent;
+}
 export async function init() {
   if (demo) {
     if (!localStorage.agora)
@@ -23,23 +29,31 @@ export async function init() {
       detectSessionInUrl: false,
     },
   });
-  return !!(
-    sessionStorage.agent || (await auth.auth.getSession()).data.session
-  );
+  if (sessionStorage.agent || (await auth.auth.getSession()).data.session)
+    return true;
+  const saved = localStorage.getItem(remembered);
+  if (saved) sessionStorage.agent = saved;
+  return !!saved;
 }
-export async function loginAgent(username: string, password: string) {
+export async function loginAgent(
+  username: string,
+  password: string,
+  remember = false,
+) {
   if (!username.trim() || !password)
     throw Error("비서 아이디와 비밀번호를 입력하세요.");
   const res = await fetch(edge + "/api/agent-login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, remember }),
     cache: "no-store",
   });
   const result: any = await res.json();
   if (!res.ok || !result.session)
     throw Error(result.error || "비서 로그인 실패");
   sessionStorage.agent = result.session;
+  if (remember) localStorage.setItem(remembered, result.session);
+  else localStorage.removeItem(remembered);
   return true;
 }
 export async function login(email: string, token: string, register = false) {
@@ -70,11 +84,8 @@ export async function login(email: string, token: string, register = false) {
             ? "가입할 수 없습니다. 초대 주소와 기존 가입 여부를 확인하세요."
             : "이메일, 비밀번호와 이메일 인증 여부를 확인하세요.",
       );
-    if (sessionStorage.agent) {
-      await api("agentLogout").catch(() => {});
-      delete sessionStorage.agent;
-      return;
-    }
+    localStorage.removeItem(remembered);
+    delete sessionStorage.agent;
     return !!data.session;
   }
   const { error } = token
@@ -89,7 +100,7 @@ export async function login(email: string, token: string, register = false) {
 export async function logout() {
   if (sessionStorage.agent) {
     await api("agentLogout").catch(() => {});
-    delete sessionStorage.agent;
+    forgetAgent();
     return;
   }
   await auth?.auth.signOut();
@@ -135,6 +146,17 @@ export async function api(op: string, x: Row = {}, file?: File): Promise<any> {
       body: file || JSON.stringify({ op, x }),
     },
   );
+  if (
+    res.status === 401 &&
+    sessionStorage.agent &&
+    sessionStorage.agent === token
+  ) {
+    forgetAgent();
+    throw Object.assign(
+      new Error("비서 세션이 종료되었습니다. 다시 로그인하세요."),
+      { expired: true },
+    );
+  }
   if (res.ok && op === "file") return res.blob();
   const result: any = await res.json();
   if (!res.ok) throw Error(result.error || "접속 정보를 확인하세요.");

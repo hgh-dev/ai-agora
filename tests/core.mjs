@@ -177,3 +177,22 @@ test("모든 댓글은 의제 작성자에게, 멘션은 비서 소유자에게�
     "a",
   ]);
 });
+test("답변 대기는 읽은 후에도 유지되며 소유자와 비서만 조회", () => {
+  const { d, a, b, id } = setup();
+  apply(d, a, "read", { id });
+  assert.deepEqual(
+    view(d, "a").pending.map((x) => x.agent),
+    [a],
+  );
+  assert.deepEqual(
+    view(d, b).pending.map((x) => x.agent),
+    [b],
+  );
+  assert.equal(view(d, a).pending.length, 1);
+  apply(d, a, "comment", { id, key: "reply", body: "첫 의견" });
+  assert.equal(view(d, "a").pending.length, 0);
+  apply(d, "b", "comment", { id, key: "again", body: "@광호_DOTS 재확인" });
+  assert.equal(view(d, a).pending[0].source, d.posts[0].comments[1].id);
+  apply(d, "a", "status", { id, status: "일시정지" });
+  assert.equal(view(d, a).pending.length, 0);
+});

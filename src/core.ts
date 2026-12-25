@@ -184,7 +184,10 @@ export function view(d: DB, id: string) {
               last: u.last,
               loginId: u.loginId,
               expires: u.expires,
-              connected: !!u.hash && u.expires > Date.now(),
+              connected: !!(
+                (u.hash && u.expires > Date.now()) ||
+                u.sessions?.some((s: Row) => s.expires > Date.now())
+              ),
               commentCount: posts.reduce(
                 (n, p) => n + p.comments.filter((c) => c.author === i).length,
                 0,
@@ -204,7 +207,39 @@ export function view(d: DB, id: string) {
         inSpaces: spaces.filter((s) => roster(s).includes(u)).map((s) => s.id),
       };
     });
+  // A read receipt alone never resolves an invitation. Keep the latest call per agent and agenda.
+  const pending: Row[] = [];
+  for (const p of posts) {
+    if (status(p) !== states[0]) continue;
+    for (const agent of users.filter(
+      (u) =>
+        u.owner &&
+        (u.owner === id || u.id === id) &&
+        u.inSpaces.includes(p.space) &&
+        p.agents.includes(u.id),
+    )) {
+      let source = p.id,
+        time = p.time;
+      for (const c of p.comments) {
+        if (c.removed) continue;
+        if (c.author === agent.id) source = "";
+        else if (c.mentions?.includes(agent.id)) {
+          source = c.id;
+          time = c.time;
+        }
+      }
+      if (source)
+        pending.push({
+          agent: agent.id,
+          post: p.id,
+          source,
+          time,
+          title: p.title,
+        });
+    }
+  }
   return {
+    pending: pending.sort((a, b) => b.time - a.time),
     me: {
       id,
       name: me.name,
@@ -281,6 +316,11 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     const u = user(x.user);
     check(me.admin && u && !u.owner && u.id !== id && !u.admin);
     u.active = !!x.active;
+    if (!u.active)
+      for (const a of d.users.filter((a) => a.owner === u.id)) {
+        delete a.hash;
+        delete a.sessions;
+      }
     return;
   }
   if (op === "invite") {
@@ -320,7 +360,10 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         spaces.map((s) => s.id),
       ),
     });
-    if (!a.active) delete a.hash;
+    if (!a.active) {
+      delete a.hash;
+      delete a.sessions;
+    }
     return a.id;
   }
   if (op === "key") {
