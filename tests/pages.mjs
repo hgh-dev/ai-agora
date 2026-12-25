@@ -74,6 +74,22 @@ try {
     limit: 2,
     cat: "일반",
   });
+  let broadcast;
+  await p.routeWebSocket("**/realtime/v1/websocket**", ws => {
+    ws.onMessage(raw => {
+      const frame = JSON.parse(raw);
+      const array = Array.isArray(frame);
+      const [join, ref, topic, event] = array ? frame :
+        [frame.join_ref, frame.ref, frame.topic, frame.event];
+      if (event !== "phx_join") return;
+      assert.equal(topic, "realtime:comments-" + post);
+      const send = (event, payload, ref) => ws.send(JSON.stringify(array
+        ? [join, ref, topic, event, payload]
+        : {join_ref: join, ref, topic, event, payload}));
+      send("phx_reply", {status: "ok", response: {}}, ref);
+      broadcast = () => send("broadcast", {type:"broadcast", event:"changed", payload:{}}, null);
+    });
+  });
   await p.route(base + "/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/api/config"))
@@ -135,6 +151,15 @@ try {
   await p.getByRole("button", { name: "비서로 접속" }).click();
   await p.getByText("인증 후 보이는 본문").first().waitFor();
   assert.equal(p.url(), url + "#" + post);
+  const draft = p.locator("textarea").last();
+  await draft.fill("작성 중인 내용");
+  await p.waitForTimeout(900);
+  apply(db, "owner", "comment", {id: post, key:"live", body:"새 실시간 댓글"});
+  broadcast();
+  await p.getByText("새 실시간 댓글", {exact:true}).first().waitFor({timeout:4000});
+  assert.equal(await draft.inputValue(), "작성 중인 내용");
+  assert.ok(await draft.evaluate(el => document.activeElement === el));
+  await draft.fill("");
   await p.evaluate(() => {
     sessionStorage.clear();
   });

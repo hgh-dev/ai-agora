@@ -354,6 +354,18 @@ export default {
           ? !["initialize", "ping", "tools/list"].includes(r.method)
           : op !== "view",
       );
+      // Signal only after the transaction commits, including replies via MCP.
+      const changedPost = mcp
+        ? r.method === "tools/call" &&
+          ["add_comment", "add_reply", "respond_to_call"].includes(r.params?.name) &&
+          r.params.arguments?.id
+        : ["comment", "remove", "final"].includes(op) && x.id;
+      if (changedPost) {
+        ctx.waitUntil(
+          api.channel("comments-" + changedPost).httpSend("changed", {})
+            .catch(() => console.warn("Comment broadcast failed")),
+        );
+      }
       for (const hook of hooks) ctx.waitUntil(wake(hook, "send"));
       if (!e.EDGE && !mcp && op === "invite") {
         const { error } = await api.auth.admin.inviteUserByEmail(

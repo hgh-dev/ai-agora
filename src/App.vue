@@ -50,7 +50,7 @@ import {
 } from "lucide-vue-next";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
+import { listenComments, api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
 import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
 import Avatar from "./Avatar.vue";
 import Editor from "./Editor.vue";
@@ -219,9 +219,53 @@ watch(
   },
   { immediate: true },
 );
+let revision = 0;
+watch(() => post.value?.id, (id, _, cleanup) => {
+  if (!id) return;
+  let stopped = false, loading = false, pending = false;
+  let timer: number | undefined;
+  function schedule() {
+    if (stopped || document.hidden || !online.value) return;
+    pending = true;
+    if (!loading && timer === undefined)
+      timer = window.setTimeout(sync, 350);
+  }
+  async function sync() {
+    timer = undefined;
+    if (busy.value) return schedule();
+    if (stopped || document.hidden || !online.value) return;
+    loading = true;
+    pending = false;
+    const start = revision;
+    try {
+      const res = await api("view");
+      if (stopped || post.value?.id !== id) return;
+      if (start !== revision || busy.value) return schedule();
+      if (res.data.me.id === me.value.id) data.value = res.data;
+    } catch {
+      // Reconcile on the next interval if the network drops.
+    } finally {
+      loading = false;
+      if (pending) schedule();
+    }
+  }
+  const unsubscribe = listenComments(id, schedule);
+  const fallback = window.setInterval(schedule, 20000);
+  document.addEventListener("visibilitychange", schedule);
+  window.addEventListener("online", schedule);
+  cleanup(() => {
+    stopped = true;
+    unsubscribe();
+    clearTimeout(timer);
+    clearInterval(fallback);
+    document.removeEventListener("visibilitychange", schedule);
+    window.removeEventListener("online", schedule);
+  });
+});
 async function run(op = "view", x: Row = {}, done?: (v: any) => void) {
   if (busy.value) return;
   if (!online.value) return msg("오프라인입니다. 연결 후 다시 시도하세요.");
+  revision++;
   busy.value = true;
   try {
     const res = await api(op, x);
@@ -547,7 +591,7 @@ async function refresh() {
         return;
       }
     } catch {}
-  if (data.value) run();
+  if (data.value && !post.value) run();
 }
 onMounted(async () => {
   window.ononline = () => {
@@ -971,6 +1015,7 @@ async function signout() {
               class="comment"
               :id="'comment-' + c.id"
               v-for="c in post.comments"
+              :key="c.id"
               :class="{ reply: c.parent }"
             >
               <div class="row flow">

@@ -42,9 +42,14 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     FROM: "test@example.org",
     RESEND_KEY: "mock",
   };
+  const commentSignals = [];
   t.mock.method(globalThis, "fetch", async (url, opt) => {
     const req = new Request(url, opt);
     const path = new URL(req.url).pathname;
+    if (path.includes("/events/changed")) {
+      commentSignals.push([path, await req.json()]);
+      return new Response(null, {status:202});
+    }
     if (path === "/auth/v1/user")
       return Response.json({
         id: "owner",
@@ -181,6 +186,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     key: "question",
     body: "@광호_BIRD 조사해 주세요",
   });
+  assert.deepEqual(commentSignals.at(-1), ["/realtime/v1/api/broadcast/comments-" + post + "/events/changed", {}]);
   const source = state.data.posts[0].comments[0].id;
   assert.equal(sent, 6);
   assert.match(messages[5].subject, /\[호출\] \[긴급\] 제주 여행 일정/);

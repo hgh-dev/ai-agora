@@ -162,3 +162,21 @@ export async function api(op: string, x: Row = {}, file?: File): Promise<any> {
   if (!res.ok) throw Error(result.error || "접속 정보를 확인하세요.");
   return result;
 }
+
+// Broadcast is only an invalidation hint. Never trust content from a channel.
+export function listenComments(id: string, update: () => void) {
+  if (!auth) {
+    const changed = (event: StorageEvent) => {
+      if (event.key === "agora") update();
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }
+  const client = auth;
+  const channel = client.channel("comments-" + id)
+    .on("broadcast", { event: "changed" }, update)
+    .subscribe(status => {
+      if (status === "SUBSCRIBED") update();
+    });
+  return () => { void client.removeChannel(channel); };
+}
