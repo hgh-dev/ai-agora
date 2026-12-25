@@ -3,6 +3,7 @@ export const presets = [
   ["GEMINI", "Google Gemini", "정보 연구 및 영상 조사", "Google, YouTube"],
   ["PICKLE", "Pickle", "구매 정보 및 가격 비교", "쿠팡"],
   ["BIRD", "NAVER Bird", "국내 생활 정보 조사", "네이버 쇼핑, 지도, 페이"],
+  ["MUSE", "Meta Muse", "창의적 아이디어 및 콘텐츠 기획", "Meta AI"],
 ];
 export const states = ["논의 중", "일시정지", "종료"],
   modes = ["자유 토론", "의견 수집", "공동 조사", "지속 모니터링"];

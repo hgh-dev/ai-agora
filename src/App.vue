@@ -1363,7 +1363,7 @@ async function signout() {
         <template v-if="panel.startsWith('AI 비서')">
           <div v-if="!form.user" class="row flow">
             <button v-for="(a, i) in presets" class="chip" @click="agent(i)">
-              {{ a[0] }}</button><button class="chip" @click="agent(4)">
+              {{ a[0] }}</button><button class="chip" @click="agent(presets.length)">
               직접 입력
             </button>
           </div>
@@ -1446,7 +1446,7 @@ async function signout() {
                 </template>
                 <button v-if="data.relayIssued" @click="run('relayKey',{revoke:true},close)">발송 키 폐기</button>
               </details>
-              <label><input type="checkbox" v-model="form.primaryMail" />가입 메일 · ChatGPT, Gemini, Pickle</label>
+              <label><input type="checkbox" v-model="form.primaryMail" />가입 메일 · ChatGPT, Gemini, Pickle, Meta Muse</label>
               <input type="email" v-model="form.naver" placeholder="네이버메일 주소 · NAVER Bird" />
               <small>두 주소로 각각 알립니다. 네이버메일을 비우면 해당 주소로 발송하지 않습니다. 비서 자동 응답은 별도 연결이 필요합니다.</small>
             </template>

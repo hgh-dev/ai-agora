@@ -292,7 +292,7 @@ kbd {
 .DOTS img {
   filter: brightness(0) invert(1);
 }
-.GEMINI {
+.MUSE, .GEMINI {
   background: white;
   box-shadow: inset 0 0 0 1px #e6e8f4;
 }
