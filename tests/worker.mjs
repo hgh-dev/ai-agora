@@ -103,6 +103,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   assert.ok(key.startsWith("ag_"));
   const x = {
     title: "비공개제목",
+    hideMailContent: true,
     body: "내용",
     people: [],
     agents: [agent],
@@ -152,7 +153,25 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     })
   )[1].value;
   const birdKey = (await call("key", { user: bird }))[1].value;
-  const post = (await call("post", { ...x, agents: [agent, bird] }))[1].value;
+  const post = (
+    await call("post", {
+      ...x,
+      agents: [agent, bird],
+      hideMailContent: false,
+      urgent: true,
+      title: "제주 여행 일정",
+      body: "**첫 줄**\n둘째 줄\n셋째 줄\n넷째 줄",
+      end: "2099-04-03T15:30",
+    })
+  )[1].value;
+  assert.equal(
+    messages[2].subject,
+    "[AI Agora] [새 의제] [긴급] 제주 여행 일정",
+  );
+  assert.match(messages[2].text, /긴급 · 공동 조사/);
+  assert.match(messages[2].text, /2099-04-03 15:30/);
+  assert.match(messages[2].text, /│ 첫 줄\n│ 둘째 줄\n│ 셋째 줄…/);
+  assert.ok(!messages[2].text.includes("넷째 줄"));
   assert.equal(sent, 4);
   assert.match(messages[2].text, /응답할 비서 @광호_DOTS\n/);
   assert.match(messages[3].text, /응답할 비서 @광호_BIRD\n/);
@@ -164,6 +183,9 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   });
   const source = state.data.posts[0].comments[0].id;
   assert.equal(sent, 6);
+  assert.match(messages[5].subject, /\[호출\] \[긴급\] 제주 여행 일정/);
+  assert.match(messages[5].text, /댓글 미리보기\n│ @광호_BIRD 조사해 주세요/);
+  assert.ok(!messages[5].text.includes("첫 줄"));
   assert.ok(messages[5].text.endsWith("/#" + post + "/" + source));
   const reply = {
     ...r,
@@ -232,6 +254,8 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   assert.deepEqual([one.to, two.to], ["owner@example.org", "test@naver.com"]);
   assert.ok(one.text.endsWith("/#" + agenda));
   assert.ok(!one.text.includes(x.title));
+  assert.ok(!one.subject.includes(x.title));
+  assert.match(one.text, /기한 없음/);
   assert.deepEqual(await relay({ action: "next" }), {});
   assert.ok(
     (await relay({ action: "sent", id: one.id, lease: "wrong" })).error,
@@ -253,13 +277,22 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     assert.match(job.text, /응답할 비서 없음/);
   }
   assert.deepEqual(await relay({ action: "next" }), {});
+  await call("post", {
+    ...x,
+    id: agenda,
+    commentMail: "all",
+    hideMailContent: false,
+    title: "일정 확인",
+  });
   await call("comment", {
     id: agenda,
     key: "reply",
     parent: plainId,
     body: "답변",
   });
-  assert.match((await relay({ action: "next" })).subject, /새 답글/);
+  const replyNotice = await relay({ action: "next" });
+  assert.equal(replyNotice.subject, "[AI Agora] [새 답글] 일정 확인");
+  assert.match(replyNotice.text, /답글 미리보기\n│ 답변/);
   await call("post", { ...x, id: agenda, commentMail: "off" });
   assert.deepEqual(await relay({ action: "next" }), {});
   await call("relayKey", { revoke: true });

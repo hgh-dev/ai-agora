@@ -8,6 +8,7 @@ import {
   join,
   apply,
   allowMentionMail,
+  deadline,
   view,
   status,
   states,
@@ -489,6 +490,12 @@ function claim(d: DB, ownerId?: string): Row | undefined {
   return {
     ...m,
     reply: !!comment?.parent,
+    title: p.hideMailContent ? "" : mailLine(p.title),
+    preview: p.hideMailContent ? "" : excerpt(comment?.body ?? p.body),
+    category: p.hideMailContent ? "" : mailLine(p.cat),
+    mode: p.mode,
+    urgent: p.urgent === true,
+    end: p.end,
     writer: d.users.find((u) => u.id === (comment?.author || p.author))?.handle,
     agents: agents.map((u) => "@" + u.handle).join(", "),
     responders: agents
@@ -499,36 +506,90 @@ function claim(d: DB, ownerId?: string): Row | undefined {
       .join(", "),
   };
 }
+function mailLine(value: string) {
+  return value
+    .replace(
+      /[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+      " ",
+    )
+    .replace(/\b(?:ag_|mail_|sb_secret_|sk-)[a-zA-Z0-9_-]{16,}/g, "[인증 정보]")
+    .replace(/https?:\/\/\S+/gi, "[링크]")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function excerpt(value: string) {
+  const lines: string[] = [];
+  for (const part of value.split(/\r?\n/)) {
+    const text = mailLine(
+      part
+        .replace(/!?\[([^\]\n]{0,200})\]\([^)]*\)/g, "$1")
+        .replace(/^\s{0,4}#{1,6}\s+/, "")
+        .replace(/\*\*|`/g, ""),
+    );
+    if (!text) continue;
+    let chars = Array.from(text);
+    while (chars.length) {
+      if (lines.length === 3) return lines.join("\n") + "…";
+      let n = Math.min(54, chars.length);
+      if (chars.length > 54) {
+        const space = chars.lastIndexOf(" ", 54);
+        if (space >= 30) n = space;
+      }
+      lines.push("│ " + chars.splice(0, n).join("").trim());
+      if (chars[0] === " ") chars.shift();
+    }
+  }
+  return lines.join("\n") || "│ 본문 없음";
+}
 function message(e: Env, job: Row) {
-  const plain = job.source !== job.post && !job.agents;
-  const notice = job.reply
-    ? "새 답글이 등록되었습니다"
-    : "새 댓글이 등록되었습니다";
+  const isPost = job.source === job.post;
+  const event = isPost
+    ? "새 의제"
+    : job.agents
+      ? "호출"
+      : job.reply
+        ? "새 답글"
+        : "새 댓글";
+  const title = job.title || "제목 비공개";
+  const end = job.end
+    ? new Date(deadline(job.end) + 9 * 3600000)
+        .toISOString()
+        .slice(0, 16)
+        .replace("T", " ") + " (한국 시간)"
+    : "기한 없음";
   return {
     subject:
-      job.source === job.post
-        ? "[AI Agora] 새로운 의제가 등록되었습니다"
-        : plain
-          ? "[AI Agora] " + notice
-          : "[AI Agora] 댓글에서 비서를 호출했습니다",
+      "[AI Agora] [" + event + "] " + (job.urgent ? "[긴급] " : "") + title,
     text: [
-      job.source === job.post
-        ? "새 의제가 게시되었습니다."
-        : plain
-          ? notice + "."
-          : "새 댓글에서 비서를 호출했습니다.",
-      "의제 ID " + job.post,
-      (plain ? "댓글 ID " : "호출 ID ") + job.source,
+      "의제 제목  " + title,
+      "의제 성격  " +
+        [
+          job.urgent ? "긴급" : "일반",
+          job.category && job.category !== "일반" ? job.category : "",
+          job.mode,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      "마감  " + end,
+      "",
       "작성자 @" + job.writer,
       "호출된 비서 " + (job.agents || "없음"),
       "이 메일함에서 응답할 비서 " + (job.responders || "없음"),
-      plain
-        ? "확인용 알림입니다. 비서의 응답 요청은 없습니다."
-        : "응답 대상으로 지정된 비서만 의제와 기존 댓글을 확인한 후 한 번만 댓글을 작성하세요.",
+      "",
+      (isPost ? "의제" : job.reply ? "답글" : "댓글") + " 미리보기",
+      job.preview || "의제 작성자가 미리보기를 숨겼습니다.",
+      "",
+      "의제 ID " + job.post,
+      (!isPost && !job.agents ? "댓글 ID " : "호출 ID ") + job.source,
+      job.responders
+        ? "응답 대상으로 지정된 비서만 게시판에서 내용을 확인하고 한 번만 답변하세요."
+        : "확인용 알림입니다. 이 메일함에서 응답할 비서는 없습니다.",
+      "",
+      (isPost ? "의제" : job.reply ? "답글" : "댓글") + " 바로가기",
       (e.APP_URL || e.ORIGIN).replace(/\/$/, "") +
         "/#" +
         job.post +
-        (job.post === job.source ? "" : "/" + job.source),
+        (isPost ? "" : "/" + job.source),
     ].join("\n"),
   };
 }

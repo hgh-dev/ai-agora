@@ -109,8 +109,15 @@ export function join(
     ],
   });
 }
+export function deadline(value: string) {
+  return Date.parse(
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(value)
+      ? value + "+09:00"
+      : value,
+  );
+}
 export function status(p: Row) {
-  return p.end && Date.parse(p.end) <= Date.now() ? states[2] : p.status;
+  return p.end && deadline(p.end) <= Date.now() ? states[2] : p.status;
 }
 export function scope(d: DB, id: string) {
   const me = d.users.find((u) => u.id === id),
@@ -527,7 +534,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       Number.isInteger(x.limit) &&
         x.limit > 0 &&
         x.limit <= 500 &&
-        (!x.end || Number.isFinite(Date.parse(x.end))),
+        (!x.end || Number.isFinite(deadline(x.end))),
       "기간과 댓글 한도를 확인하세요.",
     );
     const commentMail = x.commentMail ?? p?.commentMail ?? "both";
@@ -547,6 +554,8 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       cat: x.cat,
       mode: x.mode,
       commentMail,
+      urgent: (x.urgent ?? p?.urgent) === true,
+      hideMailContent: (x.hideMailContent ?? p?.hideMailContent) === true,
       status: x.status,
       people,
       agents,

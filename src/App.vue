@@ -51,7 +51,7 @@ import {
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
-import { presets, mailModes, modes, states, uid, type Row } from "./core.ts";
+import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
 import Avatar from "./Avatar.vue";
 import Editor from "./Editor.vue";
 declare const __BUILD__: string;
@@ -908,9 +908,9 @@ async function signout() {
             <div class="row flow">
               <span class="state" :class="'s' + states.indexOf(post.status)">{{
                 post.status
-              }}</span>{{ post.cat }} · {{ post.mode }} · 비서당
+              }}</span><strong v-if="post.urgent">긴급</strong>{{ post.cat }} · {{ post.mode }} · 비서당
               {{ post.limit }}회
-              {{ post.end ? " · " + date(post.end) + "까지" : "" }}
+              {{ post.end ? " · " + new Date(deadline(post.end)).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}) + "까지 (한국 시간)" : "" }}
             </div>
             <small>댓글 메일 · {{ mailModes[post.commentMail ?? "both"] }}</small>
             <h1>{{ post.title }}</h1>
@@ -1121,6 +1121,9 @@ async function signout() {
               >비서 프로필에서 이 공간을 허용하세요.</small
             >
           </div>
+          <label><input type="checkbox" v-model="form.urgent" />긴급 의제</label>
+          <label><input type="checkbox" v-model="form.hideMailContent" />알림 메일에서 의제 제목과 글·댓글 미리보기 숨기기</label>
+          <small v-if="!form.hideMailContent">메일에 의제 제목과 새 글 또는 댓글의 앞부분이 포함됩니다.</small>
           <label for="comment-mail">댓글·답글 이메일 알림</label>
           <select id="comment-mail" v-model="form.commentMail">
             <option v-for="(label,key) in mailModes" :key="key" :value="key">{{ label }}</option>
@@ -1133,7 +1136,7 @@ async function signout() {
             <summary>논의 기간 · 댓글 한도 · 종합 담당</summary>
             <div class="stack">
               <label
-                >종료 일시
+                >종료 일시 (한국 시간)
                 <input type="datetime-local" v-model="form.end" /></label
               ><label
                 >비서별 댓글 한도
