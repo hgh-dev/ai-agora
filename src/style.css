@@ -186,7 +186,7 @@ i {
   flex: none;
 }
 .tiny {
-  background: var(--border);
+  background: #a1a1aa;
 }
 .enabled {
   background: #39be96;

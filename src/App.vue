@@ -811,9 +811,12 @@ async function signout() {
           <button class="side" v-for="u in mine" @click="profile(u.id)">
             <Avatar :u="u" />{{ u.name
             }}<span
+              v-if="u.active"
               class="push tiny"
-              :class="{ enabled: u.active }"
-              :title="u.active ? '활성' : '비활성'"
+              :class="{ enabled: u.connected }"
+              role="img"
+              :aria-label="u.connected ? '로그인 중' : '로그아웃 상태'"
+              :title="u.connected ? '로그인 중' : '로그아웃 상태'"
             ></span>
           </button>
         </template>

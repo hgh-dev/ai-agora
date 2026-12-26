@@ -188,7 +188,23 @@ try {
   await p.locator("#comment-" + child).getByText("Gmail 실패", {exact:true}).waitFor();
   await p.goto(url);
   await p.reload();
-  await p.locator("button.side").filter({ hasText: "Dots" }).click();
+  const assistant = db.users.find(u => u.id === bot);
+  const side = p.locator("button.side").filter({ hasText: "Dots" });
+  for (const [active, expires, color] of [
+    [true, Date.now()+60000, "rgb(57, 190, 150)"],
+    [true, 1, "rgb(161, 161, 170)"],
+    [false, Date.now()+60000, null],
+    [true, null, "rgb(161, 161, 170)"],
+  ]) {
+    assistant.active = active;
+    assistant.sessions = expires ? [{expires}] : [];
+    await p.reload();
+    await side.waitFor();
+    const dot = side.locator(".tiny");
+    if (color) assert.equal(await dot.evaluate(e => getComputedStyle(e).backgroundColor), color);
+    else assert.equal(await dot.count(), 0);
+  }
+  await side.click();
   await p.getByPlaceholder("예) Gwangho_DOTS").fill("Gwangho_DOTS");
   await p
     .getByPlaceholder("새 비서 비밀번호 (12자 이상)")
