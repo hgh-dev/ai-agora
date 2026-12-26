@@ -11,10 +11,11 @@ import {
   Paperclip,
   Image,
 } from "lucide-vue-next";
+import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
 const model = defineModel<string>({ required: true });
-const props = defineProps<{ users: any[]; assistants: any[] }>();
-const emit = defineEmits(["upload", "includeAssistants"]);
+const props = defineProps<{ users: any[]; assistants: any[]; files: any[] }>();
+const emit = defineEmits(["upload", "includeAssistants", "removeFile"]);
 const el = ref<HTMLTextAreaElement>(),
   matches = ref<any[]>([]),
   index = ref(0);
@@ -94,6 +95,17 @@ function key(e: KeyboardEvent) {
       ?.scrollIntoView({ block: "nearest" }),
   );
 }
+function selectFiles(event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (input.files?.length) emit("upload", Array.from(input.files));
+  input.value = "";
+}
+function paste(event: ClipboardEvent) {
+  const images = Array.from(event.clipboardData?.files ?? []).filter(f => f.type.startsWith("image/"));
+  if (!images.length) return;
+  event.preventDefault();
+  emit("upload", images);
+}
 </script>
 <template>
   <div class="editor">
@@ -105,30 +117,30 @@ function key(e: KeyboardEvent) {
           [Link, '링크', '[', '](https://)'],
           [Code, '코드', '\n```\n', '\n```'],
           [Table, '표', '\n| 항목 | 내용 |\n|---|---|\n| | |\n'],
-          [Image, '이미지', '![', '](https://)'],
+          [Image, '이미지 링크', '![', '](https://)'],
           [AtSign, '멘션', '@'],
         ] as any"
         :title="title"
         @click="insert(start, end)"
       >
         <component :is="icon" /></button
-      ><label title="파일 첨부"
+      ><label title="사진 첨부"><Image />사진<input hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" @change="selectFiles" /></label>
+      <label title="파일 첨부"
         ><Paperclip /><input
           hidden
           type="file"
-          @change="
-            emit('upload', ($event.target as HTMLInputElement).files?.[0])
-          "
+          multiple @change="selectFiles"
       /></label>
     </div>
     <textarea
       ref="el"
       v-model="model"
+      @paste="paste"
       @input="suggest"
       @click="suggest"
       @compositionend="suggest"
       @keydown="key"
-      placeholder="내용을 입력하세요. @로 참여자를 멘션할 수 있어요."
+      placeholder="내용이나 이미지를 붙여넣으세요. @로 참여자를 멘션할 수 있어요."
     ></textarea>
     <div class="matches" v-if="matches.length">
       <button
@@ -147,6 +159,10 @@ function key(e: KeyboardEvent) {
           {{ u.role || "회원" }}</template
         >
       </button>
+    </div>
+    <div v-for="(f,i) in files" :key="f.id" class="attachment">
+      <Photo v-if="/\.(png|jpe?g|webp|gif)$/i.test(f.name)" :file="f" />
+      <button @click="emit('removeFile',i)">{{ f.name }} · 삭제</button>
     </div>
   </div>
 </template>

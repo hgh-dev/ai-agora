@@ -38,15 +38,30 @@ try {
     5,
   );
   await editor.fill("검증");
+  await editor.evaluate(async el => {
+    const bytes = await (await fetch("/192.png")).blob();
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], "paste.png", {type:"image/png"}));
+    el.dispatchEvent(new ClipboardEvent("paste", {clipboardData:data, bubbles:true, cancelable:true}));
+  });
+  const loaded = async (selector, n) => page.waitForFunction(([selector,n]) => {
+    const images = [...document.querySelectorAll(selector)];
+    return images.length === n && images.every(i => i.naturalWidth > 0);
+  }, [selector, n]);
+  await loaded(".editor .photo img", 1);
+  await page.locator('input[accept*="image/png"]').setInputFiles("public/192.png");
+  await loaded(".editor .photo img", 2);
   await page.reload({ waitUntil: "networkidle" });
   await page.getByText("새 의제", { exact: true }).click();
   assert.equal(await alerts.inputValue(), "all");
   assert.ok(await urgent.isChecked());
   assert.ok(await hidden.isChecked());
   assert.equal(await page.locator("textarea").inputValue(), "검증");
+  await loaded(".editor .photo img", 2);
   await page.locator("label.chip").filter({hasText:"MUSE"}).locator("input").uncheck();
   await page.getByText("의제 등록", { exact: true }).click();
   await page.getByText("댓글 메일 · 모든 댓글과 답글").waitFor();
+  await loaded("button.picture img", 2);
   await editor.fill("@메타");
   await editor.press("Enter");
   assert.equal(await editor.inputValue(), "@광호_MUSE ");

@@ -970,3 +970,8 @@ details > div {
   }
 }
 .demo-notice { font-size: 13px; color: var(--sub); margin-bottom: 14px; word-break: keep-all; }
+.editor .tools { flex-wrap: wrap; gap: 10px 14px; }
+.editor .tools label { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.attachment { padding: 10px 14px; border-top: 1px solid var(--border); }
+.attachment button { font-size: 13px; color: var(--sub); overflow-wrap: anywhere; max-width: 100%; }
+button.picture { display: block; max-width: 100%; padding: 0; margin-block: 10px; cursor: zoom-in; }

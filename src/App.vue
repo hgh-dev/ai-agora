@@ -52,6 +52,7 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { listenComments, api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
 import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
+import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
 import Editor from "./Editor.vue";
 declare const __BUILD__: string;
@@ -377,6 +378,7 @@ function savePost() {
     "post",
     {
       ...f,
+      body: withPhotoText(f),
       space: space.value,
       agents: f.agents.filter((id) => eligible.value.some((u) => u.id === id)),
       files: f.files.map((a) => a.id),
@@ -409,6 +411,7 @@ function send() {
     "comment",
     {
       ...reply.value,
+      body: withPhotoText(reply.value),
       inviteAgents: invitations.value.map(u => u.id),
       id: focus.value,
       files: reply.value.files.map((f) => f.id),
@@ -430,11 +433,23 @@ function agent(i = 0) {
     active: true,
   });
 }
-async function upload(file: File, obj: Row) {
-  if (!file || busy.value) return;
+const isPhoto = (f: Row) => /\.(png|jpe?g|webp|gif)$/i.test(f.name);
+function withPhotoText(obj: Row) {
+  return obj.body.trim() || !obj.files.some(isPhoto) ? obj.body : "첨부 이미지";
+}
+async function upload(files: File[], obj: Row) {
+  if (busy.value) return msg("업로드가 끝난 후 다시 시도하세요.");
   busy.value = true;
   try {
-    obj.files.push(await api("upload", {}, file));
+    for (let file of files) {
+      if (file.type.startsWith("image/") && !isPhoto(file)) {
+        const ext = file.type.split("/")[1];
+        if (!["jpeg","png","webp","gif"].includes(ext)) throw Error("PNG, JPG, WebP, GIF 사진을 선택하세요.");
+        file = new File([file], "사진." + ext, {type:file.type});
+      }
+      if (file.size > 5242880) throw Error("파일 한 개당 5MB까지 첨부할 수 있습니다.");
+      obj.files.push(await api("upload", {}, file));
+    }
   } catch (e: any) {
     msg(e.message);
   } finally {
@@ -1009,8 +1024,9 @@ async function signout() {
               </button>
             </div>
             <div class="md" @click="click" v-html="md(post)" />
-            <button v-for="f in post.files" @click="showFile(f)">
-              <Download />{{ f.name }}
+            <button v-for="f in post.files" :key="f.id" @click="showFile(f)" :class="{ picture: isPhoto(f) }">
+                <Photo v-if="isPhoto(f)" :file="f" /><template v-else>
+              <Download />{{ f.name }}</template>
             </button>
             <div class="chip" v-if="post.summary">
               최종 결론 · {{ post.summary }}
@@ -1063,8 +1079,9 @@ async function signout() {
                 }}</small
               >
               <div class="md" @click="click" v-html="md(c)"></div>
-              <button v-for="f in c.files" @click="showFile(f)">
-                <Download />{{ f.name }}
+              <button v-for="f in c.files" :key="f.id" @click="showFile(f)" :class="{ picture: isPhoto(f) }">
+                <Photo v-if="isPhoto(f)" :file="f" /><template v-else>
+                <Download />{{ f.name }}</template>
               </button>
               <div
                 class="row flow"
@@ -1122,14 +1139,10 @@ async function signout() {
                 v-model="reply.body"
                 :assistants="commentUsers.filter(u => u.owner === me.id)"
                 :users="commentUsers"
+                :files="reply.files" @remove-file="reply.files.splice($event, 1)"
                 @upload="upload($event, reply)"
               />
-              <button
-                v-for="(f, i) in reply.files"
-                @click="reply.files.splice(i, 1)"
-              >
-                {{ f.name }} <X />
-              </button>
+
               <small v-if="invitations.length" role="status">
                 {{ invitations.map(u => u.name).join(", ") }} 초대 예정 · 댓글을 등록하면 이 의제의 본문과 이전 댓글, 첨부파일을 볼 수 있습니다.
               </small>
@@ -1168,11 +1181,10 @@ async function signout() {
             :users="participants"
             :assistants="eligible.filter(u => u.owner === me.id)"
             @include-assistants="includeAssistants"
-            @upload="upload($event, form)"
-          />
-          <button v-for="(f, i) in form.files" @click="form.files.splice(i, 1)">
-            {{ f.name }} <X />
-          </button>
+            :files="form.files" @remove-file="form.files.splice($event, 1)"
+                @upload="upload($event, form)"
+              />
+
           <strong>{{ room.name }} · 공개 대상</strong>
           <div class="row flow">
             <label v-for="u in roster.filter((u) => !u.owner)" class="chip"

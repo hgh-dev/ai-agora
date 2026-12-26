@@ -214,7 +214,10 @@ export default {
         const f = await transaction(
           e,
           (d) => {
-            const { posts } = scope(d, identify(d));
+            const actor = identify(d);
+            const { posts } = scope(d, actor);
+            const draft = d.files.find(f => f.id === x.file && !f.source && f.owner === actor);
+            if (draft) return draft;
             return posts
               .flatMap((p) => [p, ...p.comments])
               .flatMap((c) => c.files || [])
