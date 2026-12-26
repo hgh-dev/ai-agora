@@ -688,6 +688,28 @@ function localStorageRemove() {
   localStorage.removeItem(draft(form.value.id || space.value));
   close();
 }
+async function copyComment(body: string) {
+  try {
+    await navigator.clipboard.writeText(body);
+  } catch {
+    const field = document.createElement("textarea");
+    field.value = body;
+    field.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    const previous = document.activeElement;
+    document.body.appendChild(field);
+    try {
+      field.select();
+      if (!document.execCommand("copy")) throw Error();
+    } catch {
+      msg("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.");
+      return;
+    } finally {
+      field.remove();
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+    }
+  }
+  msg("댓글 내용을 복사했습니다.");
+}
 async function copyInstant(){
   try{await navigator.clipboard.writeText(instantScript);msg("추가 코드를 복사했습니다.");}
   catch{window.prompt("코드를 직접 복사하세요.",instantScript);}
@@ -1088,9 +1110,12 @@ async function signout() {
               </button>
               <div
                 class="row flow"
-                v-if="!c.removed && (!me.owner || post.status === states[0])"
+                v-if="!c.removed"
               >
-                <button
+                <button type="button" title="댓글 내용 전체 복사" @click="copyComment(c.body)">
+                  내용 복사
+                </button>
+                <button v-if="!me.owner || post.status === states[0]"
                   @click="
                     reply.parent = c.id;
                     reply.comment = null;

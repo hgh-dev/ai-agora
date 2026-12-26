@@ -177,7 +177,7 @@ try {
   await p.goto(url);
   await p.reload();
   const parent = db.posts[0].comments[0].id;
-  apply(db, "owner", "comment", {id: post, parent, key:"reply", body:"답글 확인"});
+  apply(db, "owner", "comment", {id: post, parent, key:"reply", body:"답글 확인\n\n**두 번째 줄** https://example.org"});
   const child = db.posts[0].comments[1].id;
   db.mail = [post, parent, child].map((source, i) => ({
     post, source, owner:"owner", channel:"Gmail", state:["발송","대기","실패"][i],
@@ -186,6 +186,11 @@ try {
   await p.getByText("Gmail 발송", {exact:true}).waitFor();
   assert.equal(await p.locator(".comment").getByText("Gmail 발송", {exact:true}).count(), 0);
   await p.locator("#comment-" + parent).getByText("Gmail 발송 미연결", {exact:true}).waitFor();
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  for (const comment of db.posts[0].comments) {
+    await p.locator("#comment-" + comment.id).getByRole("button", {name:"내용 복사",exact:true}).click();
+    await p.waitForFunction(async text => await navigator.clipboard.readText() === text, comment.body);
+  }
   await p.locator("#comment-" + child).getByText("Gmail 실패", {exact:true}).waitFor();
   await p.goto(url);
   await p.reload();
