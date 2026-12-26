@@ -312,7 +312,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     const res = await worker.fetch(
       new Request("https://example.org/api/agent-login", {
         method: "POST",
-        body: JSON.stringify({ username: "gwangho_dots", password, remember }),
+        body: JSON.stringify({ username: "gwangho_dots", password, remember, persistent: remember }),
       }),
       env,
       {},
@@ -327,7 +327,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   );
   state.data.users.pop();
   assert.equal(
-    (await call("credentials", { ...credentials, password: "short" }))[0],
+    (await call("credentials", { ...credentials, password: "   " }))[0],
     400,
   );
   const saved = await call("credentials", credentials);
@@ -341,7 +341,8 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   assert.ok((await login("wrong-password")).error);
   const first = (await login(credentials.password, true)).session;
   const savedAgent = state.data.users.find((u) => u.id === agent);
-  assert.ok(savedAgent.sessions[0].expires > Date.now() + 29 * 86400000);
+  assert.equal(savedAgent.sessions[0].persistent, true);
+  assert.equal(savedAgent.sessions[0].expires, undefined);
   assert.equal(JSON.stringify(state).includes(first), false);
   const other = (await login()).session;
   assert.equal((await call("view", {}, first))[0], 200);
@@ -352,22 +353,22 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   assert.equal((await call("view", {}, key))[0], 401);
   await call("credentials", {
     ...credentials,
-    password: "changed-example-123",
+    password: "가",
   });
   assert.equal((await call("view", {}, first))[0], 401);
   assert.ok((await login()).error);
-  const second = (await login("changed-example-123")).session;
+  const second = (await login("가")).session;
   assert.ok(second);
   await call("agentLogout", {}, second);
   assert.equal((await call("view", {}, second))[0], 401);
-  const device = (await login("changed-example-123", true)).session;
+  const device = (await login("가", true)).session;
   assert.equal((await call("revokeSessions", { user: agent }))[0], 200);
   assert.equal((await call("view", {}, device))[0], 401);
   for (let i = 0; i < 6; i++) await login("too-short");
   for (let i = 0; i < 6; i++) await login("wrong-example-password");
-  assert.match((await login("changed-example-123")).error, /잠시/);
+  assert.match((await login("가")).error, /잠시/);
   await call("credentials", { user: agent, revoke: true });
-  assert.ok((await login("changed-example-123")).error);
+  assert.ok((await login("가")).error);
   await call("key", { user: agent, revoke: true });
   assert.equal((await call("", r, key, "/mcp"))[0], 401);
 });

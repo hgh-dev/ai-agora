@@ -120,6 +120,10 @@ export function deadline(value: string) {
 export function status(p: Row) {
   return p.end && deadline(p.end) <= Date.now() ? states[2] : p.status;
 }
+export function validSession(s: Row) {
+  return s.persistent === true || s.expires > Date.now();
+}
+
 export function scope(d: DB, id: string) {
   const me = d.users.find((u) => u.id === id),
     user = (i: string) => d.users.find((u) => u.id === i);
@@ -194,7 +198,7 @@ export function view(d: DB, id: string) {
               expires: u.expires,
               connected: !!(
                 (u.hash && u.expires > Date.now()) ||
-                u.sessions?.some((s: Row) => s.expires > Date.now())
+                u.sessions?.some(validSession)
               ),
               commentCount: posts.reduce(
                 (n, p) => n + p.comments.filter((c) => c.author === i).length,

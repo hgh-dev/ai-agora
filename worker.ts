@@ -5,6 +5,7 @@ import {
   uid,
   check,
   scope,
+  validSession,
   join,
   apply,
   allowMentionMail,
@@ -66,7 +67,7 @@ function validAgent(u: Row, hash: string) {
     u.owner &&
     u.active &&
     ((u.hash === hash && u.expires > Date.now()) ||
-      u.sessions?.some((s: Row) => s.hash === hash && s.expires > Date.now()))
+      u.sessions?.some((s: Row) => s.hash === hash && validSession(s)))
   );
 }
 export default {
@@ -295,10 +296,9 @@ export default {
               );
               check(
                 typeof x.password === "string" &&
-                  x.password.length >= 12 &&
                   x.password.length <= 128 &&
-                  x.password.trim().length >= 12,
-                "비밀번호는 12~128자로 설정하세요.",
+                  x.password.trim().length > 0,
+                "비밀번호는 공백만 사용할 수 없으며 최대 128자입니다.",
               );
               a.loginId = name;
               a.salt = uid();
@@ -311,7 +311,7 @@ export default {
           } else if (op === "agentLogout") {
             check(ai);
             u.sessions = u.sessions?.filter(
-              (s: Row) => s.hash !== hash && s.expires > Date.now(),
+              (s: Row) => s.hash !== hash && validSession(s),
             );
             if (u.hash === hash) {
               delete u.hash;
@@ -760,12 +760,12 @@ async function agentLogin(e: Env, req: Request) {
   check(Number(req.headers.get("content-length")) <= 2048, failure);
   const raw = await req.text();
   check(raw.length <= 2048, failure);
-  const { username, password, remember } = JSON.parse(raw);
+  const { username, password, remember, persistent } = JSON.parse(raw);
   check(
     typeof username === "string" &&
       typeof password === "string" &&
       password.length <= 128 &&
-      password.length >= 12,
+      password.trim().length > 0,
     failure,
   );
   const name = username.trim().toLowerCase();
@@ -806,9 +806,11 @@ async function agentLogin(e: Env, req: Request) {
     );
     a.sessions = [
       ...(a.sessions || [])
-        .filter((s: Row) => s.expires > Date.now())
+        .filter(validSession)
         .slice(-4),
-      { hash, expires: Date.now() + (remember === true ? 30 : 1) * 86400000 },
+      remember === true && persistent === true
+        ? { hash, persistent: true }
+        : { hash, expires: Date.now() + (remember === true ? 30 : 1) * 86400000 },
     ];
     a.last = Date.now();
     a.attempts = [];

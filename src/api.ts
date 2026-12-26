@@ -45,7 +45,7 @@ export async function loginAgent(
   const res = await fetch(edge + "/api/agent-login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password, remember }),
+    body: JSON.stringify({ username, password, remember, persistent: remember }),
     cache: "no-store",
   });
   const result: any = await res.json();

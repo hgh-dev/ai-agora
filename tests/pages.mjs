@@ -99,6 +99,7 @@ try {
         username: "Gwangho_DOTS",
         password: "example-password",
         remember: true,
+        persistent: true,
       });
       return route.fulfill({ json: { session: "ag_mock" } });
     }
@@ -120,7 +121,7 @@ try {
       if (op === "credentials") {
         assert.equal(x.user, bot);
         assert.equal(x.username, "Gwangho_DOTS");
-        assert.equal(x.password, "example-password");
+        assert.equal(x.password, "가");
         db.users.find((u) => u.id === bot).loginId = x.username;
       }
       return route.fulfill({ json: { data: view(db, "owner") } });
@@ -147,7 +148,7 @@ try {
   assert.equal(await p.getByText("인증 후 보이는 본문").count(), 0);
   await p.getByPlaceholder("비서 아이디").fill("Gwangho_DOTS");
   await p.getByPlaceholder("비서 비밀번호").fill("example-password");
-  await p.getByLabel(/30일간 로그인 유지/).check();
+  await p.getByLabel(/로그인 유지/).check();
   await p.getByRole("button", { name: "비서로 접속" }).click();
   await p.getByText("인증 후 보이는 본문").first().waitFor();
   assert.equal(p.url(), url + "#" + post);
@@ -207,9 +208,9 @@ try {
   await side.click();
   await p.getByPlaceholder("예) Gwangho_DOTS").fill("Gwangho_DOTS");
   await p
-    .getByPlaceholder("새 비서 비밀번호 (12자 이상)")
-    .fill("example-password");
-  await p.getByPlaceholder("비서 비밀번호 확인").fill("example-password");
+    .getByPlaceholder("새 비서 비밀번호 (최대 128자)")
+    .fill("가");
+  await p.getByPlaceholder("비서 비밀번호 확인").fill("가");
   await p.getByRole("button", { name: "로그인 정보 저장" }).click();
   await p.getByText(/사용 중인 아이디 · Gwangho_DOTS/).waitFor();
   assert.deepEqual(errors, []);

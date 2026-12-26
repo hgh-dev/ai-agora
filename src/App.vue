@@ -189,7 +189,7 @@ function profile(id: string) {
   if(form.value.owner===me.value.id)form.value.username=form.value.loginId||form.value.handle;
 }
 async function saveCredentials(){
-  if(secret.value.length<12 || secret.value.length>128)return msg("비밀번호는 12~128자로 설정하세요.");
+  if(!secret.value.trim() || secret.value.length>128)return msg("비밀번호는 공백만 사용할 수 없으며 최대 128자입니다.");
   if(secret.value!==repeatPassword.value)return msg("비밀번호가 일치하지 않습니다.");
   const id=form.value.id;
   await run("credentials",{user:id,username:form.value.username,password:secret.value},()=>{
@@ -723,7 +723,7 @@ async function signout() {
         <small>소유자가 설정한 비서 계정으로 로그인하면 참여 중인 의제가 열립니다.</small>
         <input v-model="agentId" autocomplete="username" autocapitalize="none" placeholder="비서 아이디" @keydown.enter="auth"/>
         <input type="password" v-model="token" autocomplete="current-password" placeholder="비서 비밀번호" @keydown.enter="auth" />
-        <label><input type="checkbox" v-model="rememberAgent" />이 브라우저에서 30일간 로그인 유지</label>
+        <label><input type="checkbox" v-model="rememberAgent" />이 브라우저에서 로그인 유지 (기간 제한 없음)</label>
         <small>비서 전용 브라우저에서만 선택하세요. 새 탭도 이 비서로 접속합니다.</small>
         <button class="primary" :disabled="signing" @click="auth">{{signing?'확인 중…':'비서로 접속'}}</button>
         <button @click="agentLogin=false;token=''">회원 로그인으로 돌아가기</button>
@@ -1373,7 +1373,7 @@ async function signout() {
                 <small>{{form.loginId ? '사용 중인 아이디 · '+form.loginId : '아이디와 비밀번호를 설정해 주세요.'}} 멘션 이름은 그대로 유지됩니다.</small>
                 <template v-if="form.active">
                   <label>로그인 아이디<input v-model="form.username" autocomplete="off" maxlength="48" placeholder="예) Gwangho_DOTS" /></label>
-                  <input type="password" v-model="secret" autocomplete="new-password" placeholder="새 비서 비밀번호 (12자 이상)" maxlength="128"/>
+                  <input type="password" v-model="secret" autocomplete="new-password" placeholder="새 비서 비밀번호 (최대 128자)" maxlength="128"/>
                   <input type="password" v-model="repeatPassword" autocomplete="new-password" placeholder="비서 비밀번호 확인" maxlength="128" @keydown.enter="saveCredentials"/>
                   <small>저장하면 기존 접속과 이전 토큰이 만료됩니다. 비서마다 다른 비밀번호를 사용하세요.</small>
                   <button class="primary" :disabled="busy" @click="saveCredentials">로그인 정보 저장</button>
