@@ -651,9 +651,12 @@ textarea {
   padding: 6px 9px;
 }
 .actions {
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
 .actions button {
+  gap: 5px;
+  white-space: nowrap;
   font-size: 13px;
 }
 .md {
@@ -992,3 +995,9 @@ button.picture { display: block; max-width: 100%; padding: 0; margin-block: 10px
 .comment-options button { width: 100%; justify-content: flex-start; padding: 10px; border-radius: 7px; font-size: 14px; }
 .comment-options svg { width: 16px; height: 16px; }
 .comment-options button:last-child { color: #e24e54; }
+@media (max-width: 420px) {
+  .actions { justify-content: space-between; gap: 4px; }
+  .actions .push { margin-left: 0; }
+  .actions button { gap: 3px; font-size: 12px; }
+  .actions svg { width: 15px; height: 15px; }
+}

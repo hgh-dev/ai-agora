@@ -1037,13 +1037,13 @@ async function signout() {
             <button @click="home(page)"><ArrowLeft />목록</button
             ><button class="push" @click="exportPost(post)">
               <Download />내보내기</button
-            ><button v-if="!me.owner" @click="run('star', { id: focus })">
+            ><button v-if="!me.owner" :aria-pressed="me.stars.includes(focus)" @click="run('star', { id: focus })">
               <Bookmark
                 :fill="me.stars.includes(focus) ? 'currentColor' : 'none'"
-              /></button
+              />북마크</button
             ><template v-if="post.author === me.id"
               ><button @click="edit(post)"><SquarePen />수정</button
-              ><button @click="modal('의제 삭제')"><Trash2 /></button
+              ><button @click="modal('의제 삭제')"><Trash2 />삭제</button
             ></template>
           </div>
           <section class="card pad stack">

@@ -209,6 +209,9 @@ try {
   }
   for (const width of [320, 390, 1280]) {
     await p.setViewportSize({width,height:800});
+    const actions = p.locator(".actions button");
+    assert.deepEqual(await actions.allTextContents().then(labels => labels.map(t => t.trim())), ["목록","내보내기","북마크","수정","삭제"]);
+    assert.equal(await actions.evaluateAll(items => new Set(items.map(b => b.offsetTop)).size), 1);
     for (const head of await p.locator(".comment-head").all()) {
       const more = head.getByRole("button", {name:"댓글 더보기"});
       await more.click();
