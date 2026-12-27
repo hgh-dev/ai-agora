@@ -316,19 +316,21 @@ async function open(path: string) {
   readAt.value = me.value.seen[id] || 0;
   space.value = p.space;
   focus.value = id;
-  location.hash = path;
+  if (location.hash !== "#" + path) history.pushState(null, "", "#" + path);
   reply.value = JSON.parse(localStorage[draft("c" + id)] || "null") || {
     body: "",
     files: [],
     key: uid(),
   };
-  window.scrollTo(0, 0);
+  if (!comment) window.scrollTo(0, 0);
   await run("read", { id });
+  if (location.hash !== "#" + path) return;
   if (comment) {
     await nextTick();
     const el = document.getElementById("comment-" + comment);
-    if (el) el.scrollIntoView({block:"center"});
-    else msg("해당 댓글을 찾을 수 없습니다.");
+    if (!el) return msg("해당 댓글을 찾을 수 없습니다.");
+    el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.8 ? "start" : "center" });
+    el.animate([{ backgroundColor: "rgba(129, 109, 255, .24)" }, { backgroundColor: "transparent" }], 2200);
   }
 }
 function edit(p?: Row) {
@@ -661,7 +663,7 @@ onMounted(async () => {
   };
   window.onoffline = () => (online.value = false);
   window.onhashchange = () => {
-    if (data.value && (location.hash.slice(1).split("/")[0] !== focus.value || location.hash.includes("/"))) {
+    if (data.value) {
       if (location.hash) open(location.hash.slice(1));
       else home(page.value);
     }
@@ -1486,7 +1488,7 @@ async function signout() {
           </div><button @click="run('alert')">모두 읽음</button
           ><button
             v-for="a in data.alerts"
-            @click="a.space ? home(0, a.space) : open(a.post)"
+            @click="a.space ? home(0, a.space) : open(a.source && a.source !== a.post ? a.post + '/' + a.source : a.post)"
           >
             <i v-if="!a.read" />{{ user(a.from).name }} · {{ a.type }} ·
             {{

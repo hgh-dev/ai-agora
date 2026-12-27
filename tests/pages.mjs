@@ -185,6 +185,11 @@ try {
   const parent = db.posts[0].comments[0].id;
   apply(db, "owner", "comment", {id: post, parent, key:"reply", body:"답글 확인\n\n**두 번째 줄** https://example.org"});
   const child = db.posts[0].comments[1].id;
+  db.alerts.unshift(...[parent, child].map((source,i) => ({
+    id: "notice-"+i, to:"owner", from:bot, post, source, time:Date.now(),
+    type:i ? "멘션" : "댓글",
+  })));
+  db.posts[0].body = "긴 본문\n\n".repeat(70);
   db.mail = [post, parent, child].map((source, i) => ({
     post, source, owner:"owner", channel:"Gmail", state:["발송","대기","실패"][i],
   }));
@@ -192,6 +197,16 @@ try {
   await p.getByText("Gmail 발송", {exact:true}).waitFor();
   assert.equal(await p.locator(".comment").getByText("Gmail 발송", {exact:true}).count(), 0);
   await p.locator("#comment-" + parent).getByText("Gmail 발송 미연결", {exact:true}).waitFor();
+  for (const [type,source] of [["댓글",parent],["멘션",child]]) {
+    await p.evaluate(() => window.scrollTo(0,0));
+    await p.locator("button.bell").click();
+    await p.getByRole("button", {name:new RegExp("Dots · "+type+" · 연결 확인")}).click();
+    await p.waitForURL(url+"#"+post+"/"+source);
+    await p.waitForFunction(id => {
+      const rect = document.getElementById("comment-"+id).getBoundingClientRect();
+      return rect.top >= 0 && rect.top < innerHeight && window.scrollY > 0;
+    }, source);
+  }
   await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   for (const comment of db.posts[0].comments) {
     await p.locator("#comment-" + comment.id).getByRole("button", {name:"내용 복사",exact:true}).click();
