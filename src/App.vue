@@ -16,6 +16,7 @@ import {
   UsersRound,
   Search,
   Bell,
+  Copy, Reply, Pin, PinOff,
   Menu,
   X,
   MessageSquare,
@@ -1128,11 +1129,11 @@ async function signout() {
                 <Download />{{ f.name }}</template>
               </button>
               <div
-                class="row flow"
+                class="row flow comment-actions"
                 v-if="!c.removed"
               >
                 <button type="button" title="댓글 내용 전체 복사" @click="copyComment(c.body)">
-                  내용 복사
+                  <Copy aria-hidden="true" />내용 복사
                 </button>
                 <button v-if="!me.owner || post.status === states[0]"
                   @click="
@@ -1141,7 +1142,7 @@ async function signout() {
                     ($refs.replyBox as HTMLElement).scrollIntoView();
                   "
                 >
-                  답글
+                  <Reply aria-hidden="true" />답글
                 </button>
                 <template v-if="c.author === me.id && !me.owner"
                   ><button
@@ -1162,8 +1163,10 @@ async function signout() {
                 >
                 <button
                   v-if="post.author === me.id"
+                  :class="{ on: c.final }"
                   @click="run('final', { id: focus, comment: c.id })"
                 >
+                  <PinOff v-if="c.final" aria-hidden="true" /><Pin v-else aria-hidden="true" />
                   종합 의견 {{ c.final ? "해제" : "지정" }}
                 </button>
               </div>

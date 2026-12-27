@@ -207,6 +207,13 @@ try {
       return rect.top >= 0 && rect.top < innerHeight && window.scrollY > 0;
     }, source);
   }
+  for (const width of [320, 390, 1280]) {
+    await p.setViewportSize({width,height:800});
+    for (const row of await p.locator(".comment-actions").all()) {
+      assert.equal(await row.locator("svg").count(),3);
+      assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth));
+    }
+  }
   await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   for (const comment of db.posts[0].comments) {
     await p.locator("#comment-" + comment.id).getByRole("button", {name:"내용 복사",exact:true}).click();

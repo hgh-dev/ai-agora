@@ -975,3 +975,6 @@ details > div {
 .attachment { padding: 10px 14px; border-top: 1px solid var(--border); }
 .attachment button { font-size: 13px; color: var(--sub); overflow-wrap: anywhere; max-width: 100%; }
 button.picture { display: block; max-width: 100%; padding: 0; margin-block: 10px; cursor: zoom-in; }
+.comment-actions { gap: 4px 14px; }
+.comment-actions button { gap: 5px; white-space: nowrap; }
+.comment-actions svg { width: 15px; height: 15px; }
