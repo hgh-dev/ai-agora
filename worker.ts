@@ -381,6 +381,8 @@ export default {
             check(u.admin && !ai && (!e.RESEND_KEY || !e.FROM));
             delete u.instant;
             delete u.relayAt;
+            delete u.quotaAt;
+            delete u.quotaLeft;
             delete u.relayHash;
             if (!x.revoke) {
               value = "mail_" + uid() + uid();
@@ -408,6 +410,7 @@ export default {
                 : u.instant
                   ? "pending"
                   : "off",
+              ...mailStats(d, u),
               relayIssued: !!u.relayHash,
               mailReady:
                 !!(e.RESEND_KEY && e.FROM) ||
@@ -509,6 +512,23 @@ async function send(e: Env) {
       m.state = res?.ok ? "발송" : m.tries >= 3 ? "실패" : "재시도";
     });
   }
+}
+
+function mailStats(d: DB, u: Row) {
+  const now = Date.now();
+  const jobs = d.mail.filter(m => m.owner === u.id);
+  const start = Math.floor((now + 32400000) / 86400000) * 86400000 - 32400000;
+  const sent = jobs.filter(m => m.state === "발송").map(m => m.sentAt || m.next - 600000);
+  const today = sent.filter(t => t >= start).length;
+  const used = sent.filter(t => t > now - 86400000).length;
+  const waiting = jobs.filter(m => ["대기", "재시도", "전송 중"].includes(m.state)).length;
+  const fresh = now - u.relayAt < 1200000;
+  const reported = now - u.quotaAt < 1200000;
+  const quota = reported ? "Google 잔여 " + u.quotaLeft + "건 (" + new Date(u.quotaAt + 32400000).toISOString().slice(11,16) + " 기준)" : "잔여 약 " + Math.max(0,100-used) + "건 (일 100건 기준 추정)";
+  const connection = !u.relayHash ? "미설정" : fresh ? "연결됨" : "등록됨 · 최근 통신 없음";
+  const limit = reported ? u.quotaLeft === 0 ? " · 한도 소진" : "" : used >= 100 && !fresh ? " · 한도 소진 추정" : "";
+  return { mailStatus: connection + limit + " · 대기 " + waiting + "건",
+    mailStats: "오늘 " + today + "건 · 최근 24시간 " + used + "건 발송 · " + quota + " · 한국 시간 기준" };
 }
 
 function claim(d: DB, ownerId?: string): Row | undefined {
@@ -772,6 +792,12 @@ async function relay(
     await transaction(e, (d) => {
       const u = eligible(d);
       u.relayAt = Date.now();
+      if (x.action === "quota") {
+        check(Number.isInteger(x.remaining) && x.remaining >= 0);
+        u.quotaLeft = x.remaining;
+        u.quotaAt = u.relayAt;
+        return { ok: true };
+      }
       if (x.action === "verified") {
         check(
           u.instant &&
@@ -792,6 +818,7 @@ async function relay(
             m.lease === x.lease &&
             ["발송", "전송 중"].includes(m.state),
         );
+        if (m.state !== "발송") m.sentAt = Date.now();
         m.state = "발송";
         return { ok: true };
       }

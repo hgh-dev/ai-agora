@@ -494,10 +494,13 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     for (const owner of new Set(owners)) {
       const u = user(owner);
       if (!u) continue;
-      for (const email of new Set([
-        u.primaryMail !== false && u.email,
-        u.admin && u.naver,
-      ]))
+      const local = enabled.map(i => user(i)).filter(a => a?.owner === owner);
+      const primary = u.primaryMail !== false && u.email;
+      const naver = u.admin && u.naver;
+      const destinations = new Set(local.map(a => a.kind.toUpperCase() === "BIRD" ? naver : primary).filter(Boolean));
+      if (!local.length && owner === q.author && ((!agents.length && source === q.id) || (source !== q.id && q.commentMail === "all")))
+        destinations.add(primary || naver);
+      for (const email of destinations)
         if (
           email &&
           !d.mail.some((m) => m.source === source && m.email === email)

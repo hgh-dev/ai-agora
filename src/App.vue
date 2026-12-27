@@ -261,7 +261,7 @@ const mailBySource = computed(() => {
   for (const m of current.mail) {
     if (m.post !== focus.value || !m.source) continue;
     const entries = groups.get(m.source) ?? [];
-    const state = !current.mailReady && m.state === "대기" ? "발송 미연결" : m.state;
+    const state = m.state === "대기" && current.mailStatus?.includes("한도") ? "한도 대기" : m.state;
     entries.push((m.channel || "메일") + " " + state);
     groups.set(m.source, entries);
   }
@@ -1588,7 +1588,9 @@ async function signout() {
                 <button v-if="data.instant && data.instant !== 'off'" @click="run('stopInstant')">즉시 발송 해제</button>
               </details>
               <details v-if="edge">
-                <summary>Gmail 자동 발송 설정 · {{data.mailReady ? "연결됨" : "연결 대기"}}</summary>
+                <summary>Gmail 자동 발송 설정 · {{data.mailStatus}}</summary>
+                <p>{{data.mailStats}}</p>
+                <details><summary>Google 잔여량 연결 방법</summary><p>Google 잔여량을 직접 확인하려면 기존 Apps Script의 deliver 함수에서 const quota = Math.min으로 시작하는 줄 바로 위에 아래 한 줄을 추가하고 저장하세요. 이미 있으면 추가할 필요가 없습니다.</p><code style="overflow-wrap:anywhere">request_({action:"quota",remaining:MailApp.getRemainingDailyQuota()});</code></details>
                 <p>주소 변경은 프로필 저장 후 진행하세요. 개인용 코드에는 발송 전용 키가 포함됩니다. 공유하지 마세요.</p>
                 <button @click="prepareGmail">{{data.relayIssued ? "연결 코드 재발급" : "연결 코드 만들기"}}</button>
                 <template v-if="setupCode">
@@ -1601,7 +1603,7 @@ async function signout() {
               </details>
               <label><input type="checkbox" v-model="form.primaryMail" />가입 메일 · ChatGPT, Gemini, Pickle, Meta Muse</label>
               <input type="email" v-model="form.naver" placeholder="네이버메일 주소 · NAVER Bird" />
-              <small>두 주소로 각각 알립니다. 네이버메일을 비우면 해당 주소로 발송하지 않습니다. 비서 자동 응답은 별도 연결이 필요합니다.</small>
+              <small>버드 호출은 네이버메일로, 다른 비서 호출은 가입 메일로 보냅니다. 일반 알림은 가입 메일을 우선해 한 곳에만 보냅니다.</small>
             </template>
             <input v-model="form.name" placeholder="표시 이름" /><input
               v-model="form.avatar"

@@ -30,6 +30,7 @@ function deliver() {
       request_(JSON.parse(last));
       store.deleteProperty("pending");
     }
+    request_({action:"quota",remaining:MailApp.getRemainingDailyQuota()});
     const quota = Math.min(6, MailApp.getRemainingDailyQuota());
     for(let n=0;n<quota;n++) {
       const job=request_({action:"next"});

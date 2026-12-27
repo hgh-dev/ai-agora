@@ -205,11 +205,11 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   });
   assert.deepEqual(commentSignals.at(-1), ["/realtime/v1/api/broadcast/comments-" + post + "/events/changed", {}]);
   const source = state.data.posts[0].comments[0].id;
-  assert.equal(sent, 6);
-  assert.match(messages[5].subject, /\[호출\] \[긴급\] 제주 여행 일정/);
-  assert.match(messages[5].text, /댓글 미리보기\n│ @광호_BIRD 조사해 주세요/);
-  assert.ok(!messages[5].text.includes("첫 줄"));
-  assert.ok(messages[5].text.endsWith("/#" + post + "/" + source));
+  assert.equal(sent, 5);
+  assert.match(messages[4].subject, /\[호출\] \[긴급\] 제주 여행 일정/);
+  assert.match(messages[4].text, /댓글 미리보기\n│ @광호_BIRD 조사해 주세요/);
+  assert.ok(!messages[4].text.includes("첫 줄"));
+  assert.ok(messages[4].text.endsWith("/#" + post + "/" + source));
   const reply = {
     ...r,
     params: {
@@ -222,11 +222,11 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     assert.ok((await call("", reply, birdKey, "/mcp"))[1].result);
   assert.equal(state.data.posts[0].comments.length, 2);
   assert.equal(state.data.posts[0].comments[1].parent, source);
-  assert.equal(sent, 8);
-  assert.match(messages[6].text, /작성자 @광호_BIRD/);
-  assert.match(messages[6].text, /응답할 비서 @광호_DOTS/);
+  assert.equal(sent, 6);
+  assert.match(messages[5].text, /작성자 @광호_BIRD/);
+  assert.match(messages[5].text, /응답할 비서 @광호_DOTS/);
   assert.ok(
-    messages[6].text.endsWith(
+    messages[5].text.endsWith(
       "/#" + post + "/" + state.data.posts[0].comments[1].id,
     ),
   );
@@ -272,9 +272,12 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   assert.match(signals[1].data, /^send:/);
   assert.deepEqual(Object.keys(signals[1]), ["data", "mac"]);
   testWake(signals, cfg);
+  assert.ok((await relay({ action: "quota", remaining: 0 })).ok);
+  assert.match((await call("view"))[1].data.mailStatus, /연결됨 · 한도 소진/);
+  assert.ok((await relay({ action: "quota", remaining: 99 })).ok);
   const one = await relay({ action: "next" }),
     two = await relay({ action: "next" });
-  assert.deepEqual([one.to, two.to], ["owner@example.org", "test@naver.com"]);
+  assert.deepEqual([one.to, two.to], ["owner@example.org", undefined]);
   assert.ok(one.text.endsWith("/#" + agenda));
   assert.ok(!one.text.includes(x.title));
   assert.ok(!one.subject.includes(x.title));
@@ -283,7 +286,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   assert.ok(
     (await relay({ action: "sent", id: one.id, lease: "wrong" })).error,
   );
-  for (const job of [one, one, two])
+  for (const job of [one, one])
     assert.ok(
       (await relay({ action: "sent", id: job.id, lease: job.lease })).ok,
     );
@@ -291,7 +294,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   await call("comment", { id: agenda, key: "plain", body: "일반 댓글 본문" });
   assert.equal(signals.length, 3);
   const plainId = state.data.posts[0].comments[0].id;
-  for (const to of ["owner@example.org", "test@naver.com"]) {
+  for (const to of ["owner@example.org"]) {
     const job = await relay({ action: "next" });
     assert.equal(job.to, to);
     assert.match(job.subject, /새 댓글/);
