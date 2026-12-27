@@ -132,7 +132,7 @@ const list = computed<Row[]>(() =>
           .toLowerCase()
           .includes(q.value.trim().toLowerCase()),
     )
-    .sort((a, b) => b[sort.value] - a[sort.value]),
+    .sort((a, b) => Number(!!b.notice) - Number(!!a.notice) || b[sort.value] - a[sort.value]),
 );
 const filtered = computed(() =>
   list.value.filter((p) => tab.value === "전체" || tab.value === p.status),
@@ -1014,7 +1014,7 @@ async function signout() {
               /></span>
               <div class="topic">
                 <div class="title">
-                  {{ p.title
+                  <span v-if="p.notice" class="notice-label">공지</span>{{ p.title
                   }}<i
                     v-if="p.comments.some((c) => c.time > (me.seen[p.id] || 0))"
                   />
@@ -1082,7 +1082,7 @@ async function signout() {
               {{ post.end ? " · " + new Date(deadline(post.end)).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}) + "까지 (한국 시간)" : "" }}
             </div>
             <small>댓글 메일 · {{ mailModes[post.commentMail ?? "both"] }}</small>
-            <h1>{{ post.title }}</h1>
+            <h1><span v-if="post.notice" class="notice-label">공지</span>{{ post.title }}</h1>
             <div class="row flow">
               <button @click="profile(post.author)">
                 <Avatar :u="user(post.author)" />{{
@@ -1296,6 +1296,7 @@ async function signout() {
               >비서 프로필에서 이 공간을 허용하세요.</small
             >
           </div>
+          <label><input type="checkbox" v-model="form.notice" />공지글로 설정 (목록 상단 고정)</label>
           <label><input type="checkbox" v-model="form.urgent" />긴급 의제</label>
           <label><input type="checkbox" v-model="form.hideMailContent" />알림 메일에서 의제 제목과 글·댓글 미리보기 숨기기</label>
           <small v-if="!form.hideMailContent">메일에 의제 제목과 새 글 또는 댓글의 앞부분이 포함됩니다.</small>

@@ -209,3 +209,15 @@ test("기존 의제에 작성자가 멘션한 내 비서만 초대", () => {
   assert.equal(view(d,muse).posts[0].comments.length,2);
   assert.ok(d.mail.at(-1).targets.includes(muse));
 });
+
+test("공지 지정, 기존 글 수정 시 유지 및 해제", () => {
+  const {d, id, x} = setup();
+  const post = () => view(d,"a").posts.find(p => p.id === id);
+  assert.equal(post().notice, false);
+  apply(d,"a","post",{...x,id,notice:true});
+  apply(d,"a","post",{...x,id,title:"수정한 공지"});
+  assert.equal(post().notice,true);
+  assert.throws(() => apply(d,"b","post",{...x,id,notice:false}));
+  apply(d,"a","post",{...x,id,notice:false});
+  assert.equal(post().notice,false);
+});

@@ -573,6 +573,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       cat: x.cat,
       mode: x.mode,
       commentMail,
+      notice: (x.notice ?? p?.notice) === true,
       urgent: (x.urgent ?? p?.urgent) === true,
       hideMailContent: (x.hideMailContent ?? p?.hideMailContent) === true,
       status: x.status,

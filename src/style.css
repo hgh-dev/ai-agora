@@ -1007,3 +1007,17 @@ main:has(.editor textarea:focus) .jump { visibility: hidden; }
 .api-settings textarea { width: 100%; min-height: 180px; overflow-wrap: anywhere; }
 .api-age { font-size: 11px; color: var(--purple); white-space: nowrap; }
 .api-age.late { color: #cc7326; }
+
+.notice-label {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #6046cb;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
