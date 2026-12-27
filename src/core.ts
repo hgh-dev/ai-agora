@@ -195,6 +195,10 @@ export function view(d: DB, id: string) {
               guide: u.guide,
               last: u.last,
               loginId: u.loginId,
+              ...(u.owner === id ? {
+                apiEnabled: !!u.apiHash, apiLast: u.apiLast, apiIssued:u.apiIssued,
+                apiMailOff: !!u.apiMailOff, lastComment:u.lastComment,
+              } : {}),
               expires: u.expires,
               connected: !!(
                 (u.hash && u.expires > Date.now()) ||
@@ -333,6 +337,10 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       for (const a of d.users.filter((a) => a.owner === u.id)) {
         delete a.hash;
         delete a.sessions;
+        delete a.apiHash;
+        delete a.apiLast;
+        delete a.apiIssued;
+        delete a.apiMailOff;
       }
     return;
   }
@@ -376,6 +384,10 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     if (!a.active) {
       delete a.hash;
       delete a.sessions;
+      delete a.apiHash;
+      delete a.apiLast;
+      delete a.apiIssued;
+      delete a.apiMailOff;
     }
     return a.id;
   }
@@ -472,7 +484,8 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
   }
   function mail(q: Row, agents: string[], source: string) {
     if (status(q) !== states[0]) return;
-    const owners = agents.map((i) => user(i)?.owner);
+    const enabled = agents.filter(i => !user(i)?.apiMailOff);
+    const owners = enabled.map((i) => user(i)?.owner);
     if (
       (source === q.id && !agents.length) ||
       (source !== q.id && q.commentMail === "all")
@@ -500,7 +513,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
                 : "기본",
             post: q.id,
             source,
-            targets: agents.filter((i) => user(i)?.owner === owner),
+            targets: enabled.filter((i) => user(i)?.owner === owner),
             state: "대기",
             tries: 0,
             next: now,

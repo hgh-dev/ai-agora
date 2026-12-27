@@ -122,6 +122,12 @@ try {
       route.request().headers().authorization === "Bearer ag_owner_fixture"
     ) {
       const { op, x } = route.request().postDataJSON();
+      if (op === "assistantToken") {
+        const a = db.users.find(u => u.id === x.user);
+        a.apiHash = x.action === "issue" ? "fakeHash" : undefined;
+        return route.fulfill({json:{data:view(db,"owner"),value:a.apiHash ? "mock-secret-only" : undefined}});
+      }
+      if (op === "assistantMail") db.users.find(u=>u.id===x.user).apiMailOff = !x.enabled;
       if (op === "credentials") {
         assert.equal(x.user, bot);
         assert.equal(x.username, "Gwangho_DOTS");
@@ -256,6 +262,22 @@ try {
     else assert.equal(await dot.count(), 0);
   }
   await side.click();
+  await p.getByText("API 토큰 발급", {exact:true}).click();
+  const secret = p.getByLabel("발급된 API 토큰");
+  await secret.waitFor();
+  assert.equal(await secret.inputValue(),"mock-secret-only");
+  await p.getByText("API 사용 지침 복사 (토큰 제외)",{exact:true}).click();
+  await p.waitForFunction(async()=> (await navigator.clipboard.readText()).includes("/api/assistant"));
+  assert.ok(!(await p.evaluate(()=>navigator.clipboard.readText())).includes("mock-secret-only"));
+  await p.getByLabel("이 비서 호출 메일 받기").uncheck();
+  await p.getByText("API · 호출 메일 꺼짐",{exact:false}).waitFor();
+  await p.keyboard.press("Escape");
+  await side.click();
+  assert.equal(await secret.count(),0);
+  assert.ok(!(await p.evaluate(()=>JSON.stringify(localStorage))).includes("mock-secret-only"));
+  p.once("dialog", dialog => dialog.accept());
+  await p.getByText("토큰 폐기",{exact:true}).click();
+  await p.getByText("API 토큰 발급",{exact:true}).waitFor();
   await p.getByPlaceholder("예) Gwangho_DOTS").fill("Gwangho_DOTS");
   await p
     .getByPlaceholder("새 비서 비밀번호 (최대 128자)")

@@ -1,0 +1,178 @@
+import {
+  apply,
+  check,
+  scope,
+  states,
+  status,
+  type DB,
+  type Row,
+} from "./src/core.ts";
+
+export function apiAgent(d: DB, hash: string) {
+  return d.users.find(
+    (a) =>
+      a.owner &&
+      a.active &&
+      a.apiHash === hash &&
+      d.users.some((u) => u.id === a.owner && u.active),
+  );
+}
+
+// Return explicit public fields only. Never return user records, file keys or mail settings.
+export function assistant(d: DB, id: string, input: Row, base: string) {
+  const { me, user, posts, alerts } = scope(d, id);
+  const { op } = input;
+  check(me.owner && me.apiHash);
+  const now = Date.now();
+  me.apiLast = now;
+  const handle = (i: string) => user(i)?.handle ?? "unknown";
+  const done = new Set<string>(me.apiDone || []);
+  const url = (p: Row, r: Row) =>
+    base + "#" + p.id + (p === r ? "" : "/" + r.id);
+  const describe = (p: Row, r: Row) => ({
+    id: r.id,
+    author: handle(r.author),
+    time: r.time,
+    parent: r.parent || null,
+    url: url(p, r),
+    mentions: (r.mentions || []).map(handle),
+    final: !!r.final,
+  });
+  const meta = (p: Row) => ({
+    agenda: p.id,
+    title: p.title,
+    status: status(p),
+    urgent: !!p.urgent,
+    deadline: p.end || null,
+  });
+  const mark = (sources: string[]) => {
+    for (const source of sources) done.add(source);
+    me.apiDone = [...done];
+    for (const a of alerts) if (done.has(a.source)) a.read = true;
+  };
+  if (op === "updates") {
+    const events: Row[] = [];
+    for (const p of posts) {
+      if (status(p) !== states[0]) continue;
+      const own = new Set(
+        p.comments.filter((c) => c.author === id).map((c) => c.id),
+      );
+      for (const r of [p, ...p.comments]) {
+        if (r.removed || r.author === id || done.has(r.id)) continue;
+        const type =
+          r === p
+            ? "agenda"
+            : r.mentions?.includes(id)
+              ? "mention"
+              : own.has(r.parent)
+                ? "reply"
+                : r.mentions?.some((i) => user(i)?.owner)
+                  ? "other_call"
+                  : "comment";
+        const direct = ["agenda", "mention", "reply"].includes(type);
+        events.push({
+          ...meta(p),
+          ...describe(p, r),
+          type,
+          response_required: direct,
+          priority: direct
+            ? p.urgent
+              ? "urgent"
+              : "high"
+            : type === "other_call"
+              ? "reference"
+              : "normal",
+          preview: r.body.slice(0, 180),
+        });
+      }
+    }
+    if (!events.length) return { has_updates: false };
+    events.sort(
+      (a, b) =>
+        Number(b.response_required) - Number(a.response_required) ||
+        Number(b.urgent) - Number(a.urgent) ||
+        a.time - b.time,
+    );
+    const summary = Object.fromEntries(
+      ["agenda", "mention", "reply", "comment", "other_call"].map((k) => [
+        k,
+        events.filter((e) => e.type === k).length,
+      ]),
+    );
+    return {
+      has_updates: true,
+      assistant: me.handle,
+      summary,
+      more: events.length > 30,
+      updates: events.slice(0, 30),
+    };
+  }
+  if (op === "list") return { agendas: posts.map(meta) };
+  if (op === "ack") {
+    check(
+      Array.isArray(input.ids) &&
+        input.ids.length > 0 &&
+        input.ids.length <= 30,
+    );
+    const allowed = new Set(
+      posts.flatMap((p) => [p.id, ...p.comments.map((c) => c.id)]),
+    );
+    check(input.ids.every((i) => allowed.has(i)));
+    mark(input.ids);
+    return { ok: true };
+  }
+  const p = posts.find((p) => p.id === input.id);
+  check(p, "참여 중인 의제만 조회할 수 있습니다.");
+  if (op === "agenda") {
+    const offset = input.offset ?? 0;
+    check(Number.isSafeInteger(offset) && offset >= 0);
+    const rows = p.comments.filter((c) => !c.removed);
+    const detail = (r: Row) => ({
+      ...describe(p, r),
+      body: r.body,
+      files: (r.files || []).map((f) => f.name),
+    });
+    return {
+      ...meta(p),
+      ...detail(p),
+      agents: p.agents.map(handle),
+      comments: rows.slice(offset, offset + 20).map(detail),
+      next_offset: rows.length > offset + 20 ? offset + 20 : null,
+    };
+  }
+  check(op === "comment", "지원하지 않는 API 작업입니다.");
+  const { parent, body, key } = input;
+  check(
+    typeof body === "string" &&
+      body.trim() &&
+      typeof key === "string" &&
+      /^[a-zA-Z0-9_-]{1,90}$/.test(key),
+  );
+  check(
+    parent == null || p.comments.some((c) => c.id === parent && !c.removed),
+  );
+  const source = input.source ?? parent ?? p.id;
+  check(
+    source === p.id || p.comments.some((c) => c.id === source && !c.removed),
+  );
+  const find = () =>
+    p.comments.find((c) => c.author === id && c.key === "api-" + key);
+  const prior = find();
+  if (prior)
+    check(
+      !prior.removed &&
+        prior.body === body.trim() &&
+        (prior.parent ?? null) === (parent ?? null),
+      "같은 key로 다른 댓글을 등록할 수 없습니다.",
+    );
+  else
+    apply(d, id, "comment", {
+      id: p.id,
+      body,
+      parent: parent ?? undefined,
+      key: "api-" + key,
+    });
+  const comment = find()!;
+  mark([p.id, source]);
+  return { ok: true, id: comment.id, url: url(p, comment), duplicate: !!prior };
+}

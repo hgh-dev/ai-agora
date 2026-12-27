@@ -1,3 +1,4 @@
+import { apiAgent, assistant } from "./assistant.ts";
 import { deliver, deliveries, pushKey, subscribe } from "./push.ts";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -123,7 +124,8 @@ export default {
       }
     }
     const token = req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
-    if (!token) return json({}, 401);
+    const direct = path === "/api/assistant";
+    if (!token || direct !== token.startsWith("ag_api_")) return json({error:"인증이 필요합니다."}, 401);
     let r: Row = {},
       authenticated = false;
     try {
@@ -136,7 +138,7 @@ export default {
         human = ai ? null : (await api.auth.getUser(token)).data.user;
       if ((!ai && !human?.email_confirmed_at) || (mcp && !ai))
         return json({ error: "인증이 필요합니다." }, 401);
-      if (e.EDGE) {
+      if (e.EDGE && !direct) {
         const actor = ai
           ? await transaction(
               e,
@@ -168,9 +170,18 @@ export default {
       check(size > 0, "본문이 필요합니다.");
       const payload = new Blob(parts);
       if (!upload) r = JSON.parse(await payload.text());
-      const { op, x = {} } = r;
+      const { op, x = {} } = direct ? {op:r.op, x:{id:r.id}} : r;
+      if (direct && e.EDGE) {
+        const {data: gate, error} = await api.rpc("agora_api_check", {
+          token_hash:hash, polling:op === "updates",
+        });
+        if (error) return json({error:"API 확인 실패"},503);
+        if (gate?.limited) return json({error:"요청 제한입니다."},429);
+        if (!gate?.actor) return json({error:"토큰을 확인하세요."},401);
+        if (op === "updates" && gate.pending === false) return json({has_updates:false});
+      }
       const identify = (d: DB) => {
-        let id = ai ? d.users.find((u) => validAgent(u, hash))?.id : human!.id;
+        let id = ai ? (direct ? apiAgent(d,hash) : d.users.find((u) => validAgent(u, hash)))?.id : human!.id;
         if (!ai && !d.users.some((u) => u.id === id)) {
           const email = human!.email!.toLowerCase(),
             admin = e.EDGE
@@ -262,6 +273,11 @@ export default {
               .map((u) => u.instant);
             return value;
           };
+          if (direct) {
+            check(!JSON.stringify(r).includes(token), "토큰을 본문에 넣지 마세요.");
+            const result = assistant(d,id,r,e.APP_URL || e.ORIGIN + "/");
+            return op === "comment" ? track(result) : result;
+          }
           if (mcp) {
             if (r.method?.startsWith("notifications/")) return null;
             return track(rpc(d, id, r));
@@ -276,7 +292,34 @@ export default {
             x.hash = await digest(value);
           } else delete x.hash;
           const u = d.users.find((u) => u.id === id)!;
-          if (op === "pushKey" || op === "pushDevice") {
+          if (op === "assistantToken" || op === "assistantMail") {
+            const a = d.users.find(a => a.id === x.user && a.owner === id);
+            check(!ai && !u.owner && a);
+            if (op === "assistantMail") {
+              check(typeof x.enabled === "boolean");
+              a.apiMailOff = !x.enabled;
+            } else {
+              check(x.action === "issue" || x.action === "revoke");
+              delete a.apiHash;
+              delete a.apiLast;
+              if (x.action === "issue") {
+                check(a.active);
+                value = "ag_api_" + uid() + uid();
+                a.apiHash = await digest(value);
+                a.apiIssued = Date.now();
+                if (!a.apiDone) {
+                  a.apiDone = [];
+                  for (const p of scope(d,a.id).posts) {
+                    const last = p.comments.findLastIndex(c => c.author === a.id && !c.removed);
+                    if (last >= 0) a.apiDone.push(p.id,...p.comments.slice(0,last).map(c => c.id));
+                  }
+                }
+              } else {
+                delete a.apiIssued;
+                delete a.apiMailOff;
+              }
+            }
+          } else if (op === "pushKey" || op === "pushDevice") {
             check(!ai && !u.owner);
             if (op === "pushKey") value = await pushKey(u);
             else subscribe(u, x);
@@ -345,9 +388,21 @@ export default {
             }
           } else if (!["view", "join"].includes(op))
             value = apply(d, id, op, x) ?? value;
+          const visible = view(d,id);
+          if (e.EDGE && !ai) {
+            const linked = visible.users.filter(a => a.owner === id && a.apiEnabled);
+            if (linked.length) {
+              const {data: activity} = await api.from("agora_api_activity")
+                .select("agent,last_seen").in("agent",linked.map(a => a.id));
+              for (const a of linked) {
+                const t = activity?.find(r => r.agent === a.id)?.last_seen;
+                if (t >= a.apiIssued && t > (a.apiLast || 0)) a.apiLast = t;
+              }
+            }
+          }
           return track({
             data: {
-              ...view(d, id),
+              ...visible,
               instant: u.instant?.verified
                 ? "ready"
                 : u.instant
@@ -363,7 +418,7 @@ export default {
         },
         mcp
           ? !["initialize", "ping", "tools/list"].includes(r.method)
-          : op !== "view",
+          : op !== "view" && !(direct && e.EDGE && op === "updates"),
       );
       for (const job of jobs) ctx.waitUntil(deliver(job).then(async status => {
         if (status === 404 || status === 410) await transaction(e, d => {
@@ -499,7 +554,7 @@ function claim(d: DB, ownerId?: string): Row | undefined {
     .roster(d.spaces.find((s) => s.id === p.space)!)
     .filter(
       (u) =>
-        u.owner === m.owner &&
+        u.owner === m.owner && !u.apiMailOff &&
         p.agents.includes(u.id) &&
         targets.includes(u.id),
     )

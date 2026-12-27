@@ -49,6 +49,10 @@ export async function archive(api, mode, path) {
   for (const u of data.users) {
     delete u.hash;
     delete u.sessions;
+    delete u.apiHash;
+    delete u.apiIssued;
+    delete u.apiLast;
+    delete u.apiMailOff;
   }
   for (const m of data.mail) if (m.state !== "발송") m.state = "취소";
   const r = await api

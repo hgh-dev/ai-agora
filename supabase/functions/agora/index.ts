@@ -19,6 +19,7 @@ Deno.serve(async (req) => {
       "/api/config",
       "/api/agent-login",
       "/api/action",
+      "/api/assistant",
       "/api/upload",
       "/api/file",
       "/mcp",

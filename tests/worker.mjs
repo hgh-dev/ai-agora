@@ -494,6 +494,7 @@ test("초대 제한과 요청 제한 SQL", async () => {
       'create schema auth;create table auth.users(email text);create role anon;create role authenticated;create role service_role bypassrls;create table public.agora(id int,data jsonb);insert into public.agora values(1,\'{"invites":[{"email":"owner@example.org"}]}\');',
     );
     await db.exec(readFileSync("supabase/002.sql", "utf8"));
+    await db.exec(readFileSync("supabase/003.sql", "utf8"));
     await assert.rejects(
       db.exec("insert into auth.users values('other@example.org')"),
     );
@@ -505,6 +506,20 @@ test("초대 제한과 요청 제한 SQL", async () => {
     );
     assert.equal(r.rows[119].ok, true);
     assert.equal(r.rows[120].ok, false);
+    await db.exec("reset role; grant select on public.agora to service_role");
+    const agent="00000000-0000-0000-0000-000000000002";
+    for (const pending of [true,false]) {
+      const doc={users:[{id:"u",active:true},{id:agent,active:true,owner:"u",apiHash:"mock",allowed:["s"],apiDone:["p",pending?"old":"c"]}],
+        posts:[{id:"p",agents:[agent],space:"s",status:"논의 중",comments:[{id:"c",author:"u"}]}]};
+      await db.query("update public.agora set data=$1::jsonb",[JSON.stringify(doc)]);
+      await db.exec("set role service_role");
+      const out=await db.query("select public.agora_api_check('mock',true) ok, public.agora_api_check('invalid',true) bad");
+      assert.equal(out.rows[0].ok.pending,pending);
+      assert.equal(out.rows[0].bad,null);
+      await db.exec("reset role");
+    }
+    await db.exec("set role authenticated");
+    await assert.rejects(db.query("select public.agora_api_check('mock',true)"));
   } finally {
     await db.close();
   }
@@ -672,3 +687,67 @@ function testWake(signals, cfg) {
   post(signals[1]);
   assert.equal(delivered, 1);
 }
+
+test("비서 API 범위, 새 소식, 답글 중복 방지, 메일 및 폐기", async t => {
+  const env = {EDGE:true,ORIGIN:"https://example.org",APP_URL:"https://example.org/ai-agora/",SUPABASE_URL:"https://example.supabase.co",SERVICE_KEY:"mock"};
+  let state = {revision:1,data:empty()};
+  state.data.invites.push({email:"test@example.org",admin:true});
+  t.mock.method(globalThis,"fetch",async (url,opt)=>{
+    const req=new Request(url,opt), path=new URL(req.url).pathname;
+    if(path==="/auth/v1/user") return Response.json({id:"owner",email:"test@example.org",email_confirmed_at:"now"});
+    if(path==="/rest/v1/rpc/agora_api_check") return Response.json({actor:"test",pending:true});
+    if(path==="/rest/v1/agora_api_activity") return Response.json([]);
+    if(path==="/rest/v1/rpc/agora_allow") return Response.json(true);
+    if(path.includes("/events/changed")) return new Response(null,{status:202});
+    assert.equal(path,"/rest/v1/agora");
+    if(req.method==="GET") return Response.json(state);
+    state=await req.json();
+    return Response.json([{revision:state.revision}]);
+  });
+  async function send(payload,token="owner",path="action",status=200) {
+    const req=new Request(env.SUPABASE_URL+"/functions/v1/agora/api/"+path,{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify(payload)});
+    const res=await worker.fetch(req,env,{waitUntil(){}});
+    const result=await res.json();
+    assert.equal(res.status,status,result.error);
+    return result;
+  }
+  const owner=(op,x)=>send({op,x});
+  const space=(await owner("join",{handle:"tester"})).data.spaces[0].id;
+  const user=(await owner("agent",{kind:"MUSE",name:"Muse",role:"research",active:true,allowed:[space]})).value;
+  const issue=async()=> (await owner("assistantToken",{user,action:"issue"})).value;
+  const token=await issue();
+  const api=(op,x={},status=200)=>send({op,...x},token,"assistant",status);
+  assert.ok(token.startsWith("ag_api_"));
+  assert.ok(!JSON.stringify(state).includes(token));
+  await send({op:"view"},token,"action",401);
+  await api("delete",{},400);
+  assert.deepEqual(await api("updates"),{has_updates:false});
+  await owner("assistantMail",{user,enabled:false});
+  const post={title:"검증",body:"내용",space,mode:"자유 토론",people:[],agents:[user],status:"논의 중",cat:"일반",limit:5};
+  const id=(await owner("post",post)).value;
+  assert.equal(state.data.mail.length,0);
+  const hidden=(await owner("post",{...post,agents:[]})).value;
+  await api("agenda",{id:hidden},400);
+  await api("comment",{id:hidden,body:"실패",key:"a"},400);
+  assert.equal((await api("list")).agendas.length,1);
+  await owner("comment",{id,body:"@tester_MUSE 확인",key:"first"});
+  await owner("comment",{id,body:"일반",key:"next"});
+  const updates=await api("updates");
+  assert.deepEqual(updates.summary,{agenda:1,mention:1,reply:0,comment:1,other_call:0});
+  assert.deepEqual(await api("updates"),updates);
+  const parent=updates.updates.find(a=>a.type==="mention").id;
+  const answer={id,parent,body:"답변",key:parent};
+  const result=await api("comment",answer);
+  assert.equal((await api("comment",answer)).duplicate,true);
+  assert.equal((await api("agenda",{id})).comments.length,3);
+  assert.equal((await api("updates")).updates.length,1);
+  await api("ack",{ids:updates.updates.map(a=>a.id)});
+  assert.deepEqual(await api("updates"),{has_updates:false});
+  await owner("comment",{id,parent:result.id,body:"후속",key:"more"});
+  assert.equal((await api("updates")).summary.reply,1);
+  const refreshed=await issue();
+  await api("updates",{},401);
+  const info=(await owner("assistantToken",{user,action:"revoke"})).data.users.find(u=>u.id===user);
+  assert.ok(!info.apiEnabled && !info.apiMailOff);
+  await send({op:"updates"},refreshed,"assistant",401);
+});

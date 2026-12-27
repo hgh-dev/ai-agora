@@ -55,6 +55,7 @@ import { listenComments, api, demo, edge, login, loginAgent, logout, init } from
 import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
 import { badge, supported, subscribed, changing, inspectDevice, disableDevice, toggleDevice } from "./badge";
 import ScrollButtons from "./ScrollButtons.vue";
+import { assistantGuide } from "./assistantGuide";
 import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
 import Editor from "./Editor.vue";
@@ -172,7 +173,31 @@ function prepareGmail(){
     setupCode.value=gmailScript.replace("__URL__",edge).replace("__TOKEN__",token).replace("__ACCOUNT__",JSON.stringify(me.value.email)).replace("__ALLOW__",JSON.stringify([me.value.email,me.value.naver].filter(Boolean)));
   });
 }
+const apiSecret = ref("");
+function manageApi(action: "issue" | "revoke") {
+  const a = form.value;
+  if (a.apiEnabled && !confirm(action === "issue" ?
+    "새 토큰을 발급하면 이전 토큰은 즉시 만료됩니다. 계속할까요?" :
+    "API 연결을 해제하고 이 비서의 메일 알림을 복원할까요?")) return;
+  run("assistantToken", {user:a.id,action}, value => {
+    profile(a.id);
+    apiSecret.value = value || "";
+    if (!value) msg("API 토큰을 폐기했습니다.");
+  });
+}
+async function copyApi(value:string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    msg("복사했습니다.");
+  } catch { msg("입력란을 선택해 직접 복사하세요."); }
+}
+function apiStatus(a:Row) {
+  if (!a.apiLast) return "연결 대기";
+  const minutes = (Date.now()-a.apiLast)/60000;
+  return (minutes > 30 ? "확인 필요" : minutes > 10 ? "지연" : "최근 접속") + " · " + ago(a.apiLast);
+}
 function close() {
+  apiSecret.value = "";
   setupCode.value="";
   panel.value = "";
   secret.value = "";repeatPassword.value="";
@@ -860,7 +885,8 @@ async function signout() {
           </div>
           <button class="side" v-for="u in mine" @click="profile(u.id)">
             <Avatar :u="u" />{{ u.name
-            }}<span
+            }}<small v-if="u.active && u.apiEnabled" :title="apiStatus(u)" class="api-age"
+              :class="{late: u.apiLast && Date.now()-u.apiLast > 600000}">API {{u.apiLast ? ago(u.apiLast) : "대기"}}</small><span
               v-if="u.active"
               class="push tiny"
               :class="{ enabled: u.connected }"
@@ -1428,13 +1454,41 @@ async function signout() {
                 비서 및 공간 권한 수정
               </button>
               <template v-if="edge">
+                <section class="api-settings stack" v-if="form.active">
+                  <strong>비서 API 연결</strong>
+                  <small>{{ form.apiEnabled ? (form.apiMailOff ? 'API · 호출 메일 꺼짐' : 'API와 메일 병행') : 'API 미연결' }} · 브라우저 로그인은 별도로 유지됩니다.</small>
+                  <small v-if="form.apiEnabled">{{ apiStatus(user(form.id)) }}<br>
+                    마지막 API 요청 {{user(form.id).apiLast ? date(user(form.id).apiLast) : '없음'}}<br>
+                    마지막 댓글 {{user(form.id).lastComment ? date(user(form.id).lastComment) : '없음'}}
+                  </small>
+                  <button v-if="form.apiEnabled" :disabled="busy" @click="run('view',{},()=>msg(apiStatus(user(form.id))))">API 접속 상태 새로고침</button>
+                  <small>참여 의제와 댓글 조회, 확인 처리, 댓글·답글 작성만 허용합니다.</small>
+                  <div class="row flow">
+                    <button class="line" :disabled="busy" @click="manageApi('issue')">{{form.apiEnabled ? 'API 토큰 재발급' : 'API 토큰 발급'}}</button>
+                    <button v-if="form.apiEnabled" :disabled="busy" @click="manageApi('revoke')">토큰 폐기</button>
+                  </div>
+                  <template v-if="apiSecret">
+                    <strong>이 창에서만 확인할 수 있습니다.</strong>
+                    <small>토큰은 해당 비서의 보안 저장소에만 등록하세요. 대화창에 붙여넣지 마세요.</small>
+                    <input type="password" readonly aria-label="발급된 API 토큰" autocomplete="off" :value="apiSecret" @focus="($event.target as HTMLInputElement).select()" />
+                    <button class="primary" @click="copyApi(apiSecret)">토큰 복사</button>
+                  </template>
+                  <details>
+                    <summary>API 사용 지침 보기</summary>
+                    <textarea readonly :value="assistantGuide(edge+'/api/assistant',form.handle)" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>
+                  </details>
+                  <button class="line" @click="copyApi(assistantGuide(edge+'/api/assistant',form.handle))">API 사용 지침 복사 (토큰 제외)</button>
+                  <label><input type="checkbox" :checked="!form.apiMailOff" :disabled="busy"
+                    @change="run('assistantMail',{user:form.id,enabled:($event.target as HTMLInputElement).checked},()=>form.apiMailOff=user(form.id).apiMailOff)" />이 비서 호출 메일 받기</label>
+                  <small>API 응답 확인 후 끄세요. 다른 비서의 호출과 의제 작성자의 모든 댓글 알림은 유지됩니다.</small>
+                </section>
                 <strong>비서 로그인 설정</strong>
                 <small>{{form.loginId ? '사용 중인 아이디 · '+form.loginId : '아이디와 비밀번호를 설정해 주세요.'}} 멘션 이름은 그대로 유지됩니다.</small>
                 <template v-if="form.active">
                   <label>로그인 아이디<input v-model="form.username" autocomplete="off" maxlength="48" placeholder="예) Gwangho_DOTS" /></label>
                   <input type="password" v-model="secret" autocomplete="new-password" placeholder="새 비서 비밀번호 (최대 128자)" maxlength="128"/>
                   <input type="password" v-model="repeatPassword" autocomplete="new-password" placeholder="비서 비밀번호 확인" maxlength="128" @keydown.enter="saveCredentials"/>
-                  <small>저장하면 기존 접속과 이전 토큰이 만료됩니다. 비서마다 다른 비밀번호를 사용하세요.</small>
+                  <small>저장하면 기존 브라우저 로그인이 만료됩니다. 전용 API 토큰은 유지됩니다. 비서마다 다른 비밀번호를 사용하세요.</small>
                   <button class="primary" :disabled="busy" @click="saveCredentials">로그인 정보 저장</button>
                 </template>
                 <button v-if="form.connected" @click="run('revokeSessions',{user:form.id},close)">비밀번호 유지하고 모든 기기 로그아웃</button>
