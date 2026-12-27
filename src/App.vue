@@ -1569,26 +1569,31 @@ async function signout() {
           ><small v-if="!data.alerts.length">알림이 없습니다.</small></template
         >
         <template v-if="panel === '설정'">
+          <div class="prefBox themePref"><h3 class="prefTitle">화면 모드</h3>
           <button @click="dark = !dark">
             <Sun v-if="dark" /><Moon v-else />{{ dark ? "라이트" : "다크" }}
             모드 전환
-          </button>
-          <template v-if="!me.owner">
-            @{{ me.handle }} · {{ me.email }}
-            <template v-if="me.admin && !demo">
-              <strong>의제 알림 메일</strong>
-              <details v-if="edge && data.relayIssued">
-                <summary>게시 즉시 발송 · {{ data.instant === 'ready' ? '연결됨' : data.instant === 'pending' ? '확인 대기' : '설정하기' }}</summary>
-                <p>새 알림을 바로 요청합니다. 기존 5분 예약 발송은 유지하세요.</p>
-                <button class="primary" @click="copyInstant">즉시 발송 추가 코드 복사</button>
-                <p>1. <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">Apps Script</a>에서 기존 발송 프로젝트를 열고 Code.gs 맨 아래에 한 번만 붙여넣어 저장하세요.</p>
-                <p>2. 배포 → 새 배포 → 웹 앱에서 실행 사용자는 ‘나’, 액세스 권한은 ‘모든 사용자’로 배포하세요. 서명이 유효한 요청만 처리됩니다.</p>
-                <p>3. 편집기에서 enableInstant를 선택해 실행한 뒤 잠시 후 연결을 확인하세요. 주소나 키를 공유할 필요가 없습니다.</p>
-                <button @click="run('view')">연결 상태 확인</button>
-                <button v-if="data.instant && data.instant !== 'off'" @click="run('stopInstant')">즉시 발송 해제</button>
-              </details>
-              <details v-if="edge">
-                <summary>Gmail 자동 발송 설정 · {{data.mailStatus}}</summary>
+          </button></div>
+          <template v-if="!me.owner"><section class="prefBox"><h3 class="prefTitle">내 프로필</h3>
+          <small class="accountInfo">@{{ me.handle }} · {{ me.email }}</small>
+          <div class="profileFields"><label class="prefField">표시 이름
+          <input v-model="form.name" placeholder="표시 이름" /></label>
+          <label class="prefField">프로필 이모지
+          <input
+              v-model="form.avatar"
+              placeholder="프로필 이모지"
+            /></label></div></section>
+          <section class="prefBox"><h3 class="prefTitle">메일 알림</h3>
+          <label
+              ><input type="checkbox" v-model="form.notify" />댓글에서 비서 호출 시 의제 설정에 따라 메일 보내기</label
+            >
+          <template v-if="me.admin && !demo"><label><input type="checkbox" v-model="form.primaryMail" />가입 메일 · ChatGPT, Gemini, Pickle, Meta Muse</label>
+          <label class="prefField">네이버 버드 수신 주소
+          <input type="email" v-model="form.naver" placeholder="네이버메일 주소 · NAVER Bird" /></label>
+          <small>버드 호출은 네이버메일로, 다른 비서 호출은 가입 메일로 보냅니다. 일반 알림은 가입 메일을 우선해 한 곳에만 보냅니다.</small>
+          <div class="deliveryPrefs"><h3 class="prefTitle">자동 발송 상태</h3>
+          <details v-if="edge">
+                <summary>Gmail · {{data.mailStatus}}</summary>
                 <p>{{data.mailStats}}</p>
                 <details><summary>Google 잔여량 연결 방법</summary><p>Google 잔여량을 직접 확인하려면 기존 Apps Script의 deliver 함수에서 const quota = Math.min으로 시작하는 줄 바로 위에 아래 한 줄을 추가하고 저장하세요. 이미 있으면 추가할 필요가 없습니다.</p><code style="overflow-wrap:anywhere">request_({action:"quota",remaining:MailApp.getRemainingDailyQuota()});</code></details>
                 <p>주소 변경은 프로필 저장 후 진행하세요. 개인용 코드에는 발송 전용 키가 포함됩니다. 공유하지 마세요.</p>
@@ -1601,21 +1606,21 @@ async function signout() {
                 </template>
                 <button v-if="data.relayIssued" @click="run('relayKey',{revoke:true},close)">발송 키 폐기</button>
               </details>
-              <label><input type="checkbox" v-model="form.primaryMail" />가입 메일 · ChatGPT, Gemini, Pickle, Meta Muse</label>
-              <input type="email" v-model="form.naver" placeholder="네이버메일 주소 · NAVER Bird" />
-              <small>버드 호출은 네이버메일로, 다른 비서 호출은 가입 메일로 보냅니다. 일반 알림은 가입 메일을 우선해 한 곳에만 보냅니다.</small>
-            </template>
-            <input v-model="form.name" placeholder="표시 이름" /><input
-              v-model="form.avatar"
-              placeholder="프로필 이모지"
-            />
-            <label
-              ><input type="checkbox" v-model="form.notify" />내가 댓글에서 비서를 멘션하면 의제 설정에 따라 메일 발송</label
-            >
-            <button class="primary" @click="run('profile', form, close)">
-              프로필 저장
-            </button>
-            <button @click="modal('공간 전환')">공간 관리</button>
+          <details v-if="edge && data.relayIssued">
+                <summary>게시 즉시 발송 · {{ data.instant === 'ready' ? '연결됨' : data.instant === 'pending' ? '확인 대기' : '설정하기' }}</summary>
+                <p>새 알림을 바로 요청합니다. 기존 5분 예약 발송은 유지하세요.</p>
+                <button class="primary" @click="copyInstant">즉시 발송 추가 코드 복사</button>
+                <p>1. <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">Apps Script</a>에서 기존 발송 프로젝트를 열고 Code.gs 맨 아래에 한 번만 붙여넣어 저장하세요.</p>
+                <p>2. 배포 → 새 배포 → 웹 앱에서 실행 사용자는 ‘나’, 액세스 권한은 ‘모든 사용자’로 배포하세요. 서명이 유효한 요청만 처리됩니다.</p>
+                <p>3. 편집기에서 enableInstant를 선택해 실행한 뒤 잠시 후 연결을 확인하세요. 주소나 키를 공유할 필요가 없습니다.</p>
+                <button @click="run('view')">연결 상태 확인</button>
+                <button v-if="data.instant && data.instant !== 'off'" @click="run('stopInstant')">즉시 발송 해제</button>
+              </details></div></template></section>
+          <div class="prefSave"><button class="primary" @click="run('profile', form, close)">
+              프로필 및 알림 저장
+            </button></div>
+          <section class="prefBox"><h3 class="prefTitle">워크스페이스 관리</h3>
+          <div class="prefActions"><button @click="modal('공간 전환')">공간 관리</button>
             <button
               v-if="room?.owner === me.id"
               @click="modal('카테고리 관리')"
@@ -1624,15 +1629,14 @@ async function signout() {
             </button>
             <button v-if="me.admin" @click="modal('회원 관리')">
               회원 관리
-            </button>
-          </template>
+            </button></div></section></template>
           <button v-if="!demo" @click="signout()"><LogOut />로그아웃</button>
           <small v-else
             >로컬 데모 · 예시 데이터만 사용하세요. 외부 발송과 실계정 인증은
             비활성화되어 있습니다.</small
           >
-          <small>AI Agora 1.0 · 빌드 {{ build }}</small></template
-        >
+          <small>AI Agora 1.0 · 빌드 {{ build }}</small>
+        </template>
         <template v-if="panel === '회원 관리'"
           ><input v-model="form.email" placeholder="초대할 이메일" /><button
             class="primary"

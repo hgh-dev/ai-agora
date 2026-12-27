@@ -1050,3 +1050,44 @@ main:has(.editor textarea:focus) .jump { visibility: hidden; }
 body:has(.dialog.settingsFull) {
   overflow: hidden;
 }
+
+.dialog.settingsFull { background: var(--bg); gap: 14px; }
+.settingsFull > .row:first-child { background: var(--bg); }
+.settingsFull .prefBox {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 15px;
+  padding: clamp(16px,3vw,24px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  line-height: 1.6;
+}
+.prefTitle { font-size: 16px; display: flex; align-items: center; gap: 9px; }
+.prefTitle::before { content: ""; width: 4px; height: 16px; border-radius: 3px; background: var(--purple); }
+.settingsFull .themePref { grid-template-columns: 1fr auto; align-items: center; }
+.settingsFull small { color: var(--sub); font-size: 13px; }
+.accountInfo { margin-top: -10px; }
+.profileFields { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+.settingsFull .prefField { display: grid; min-width: 0; font-weight: 600; font-size: 13px; }
+.prefField input { width: 100%; box-sizing: border-box; font-weight: 400; font-size: 16px; }
+.prefBox label:has(input[type=checkbox]) { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.prefBox input[type=checkbox] { width: 18px; height: 18px; margin: 0; }
+.deliveryPrefs { padding-top: 18px; border-top: 1px solid var(--border); }
+.deliveryPrefs details { background: var(--bg); border-radius: 10px; margin-top: 10px; padding: 13px 15px; }
+.deliveryPrefs details details { background: var(--card); }
+.deliveryPrefs summary { color: var(--ink); font-weight: 600; }
+.deliveryPrefs summary::marker { color: var(--purple); }
+.deliveryPrefs p, .deliveryPrefs code { display: block; color: var(--sub); line-height: 1.75; font-size: 13px; margin: 12px 0; }
+.deliveryPrefs a { color: var(--purple); text-decoration: underline; }
+.settingsFull .prefBox button:not(.primary) { background: var(--card); border: 1px solid var(--border); padding: 10px 14px; border-radius: 9px; justify-content: center; }
+.settingsFull .themePref button:not(.primary) { color: var(--purple); background: var(--soft); border-color: transparent; }
+.deliveryPrefs button { margin-top: 10px; }
+.prefActions { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 10px; }
+.prefSave button { width: 100%; min-height: 46px; }
+.settingsFull > button { align-self: center; padding: 10px; }
+.settingsFull > small { text-align: center; font-size: 12px; }
+@media(max-width: 520px) {
+  .profileFields, .prefActions { grid-template-columns: minmax(0,1fr); }
+  .deliveryPrefs summary { font-size: 13px; }
+}
