@@ -50,6 +50,10 @@ const b = await chromium.launch({
 });
 try {
   const p = await b.newPage();
+  await p.addInitScript(() => {
+    navigator.setAppBadge = async n => {window.testBadge = n};
+    navigator.clearAppBadge = async () => {window.testBadge = 0};
+  });
   p.on("pageerror", (e) => errors.push(e.message));
   p.setDefaultTimeout(7000);
   const base = "https://mgaeucfctuxdswlkaiym.supabase.co";
@@ -153,6 +157,7 @@ try {
   await p.getByText("인증 후 보이는 본문").first().waitFor();
   assert.equal(p.url(), url + "#" + post);
   const draft = p.locator("textarea").last();
+  await p.waitForFunction(() => window.testBadge > 0);
   await draft.fill("작성 중인 내용");
   await p.waitForTimeout(900);
   apply(db, "owner", "comment", {id: post, key:"live", body:"새 실시간 댓글"});
@@ -176,6 +181,7 @@ try {
   });
   await p.goto(url);
   await p.reload();
+  await p.waitForFunction(() => window.testBadge === 0);
   const parent = db.posts[0].comments[0].id;
   apply(db, "owner", "comment", {id: post, parent, key:"reply", body:"답글 확인\n\n**두 번째 줄** https://example.org"});
   const child = db.posts[0].comments[1].id;

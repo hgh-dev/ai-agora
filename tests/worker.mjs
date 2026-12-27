@@ -42,10 +42,15 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     FROM: "test@example.org",
     RESEND_KEY: "mock",
   };
+  const pushes = [];
   const commentSignals = [];
   t.mock.method(globalThis, "fetch", async (url, opt) => {
     const req = new Request(url, opt);
     const path = new URL(req.url).pathname;
+    if (path === "/push-test") {
+      pushes.push(req);
+      return new Response(null, {status:201});
+    }
     if (path.includes("/events/changed")) {
       commentSignals.push([path, await req.json()]);
       return new Response(null, {status:202});
@@ -128,6 +133,15 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     (await call("file", { file: "unknown" }, key, "/api/file"))[0],
     400,
   );
+  const endpoint = "https://fcm.googleapis.com/push-test";
+  const pub = (await call("pushKey"))[1].value;
+  assert.equal(pub.length,87);
+  const pushDevice = {endpoint,keys:{auth:Buffer.alloc(16).toString("base64url"),p256dh:pub}};
+  assert.equal((await call("pushKey",{},key))[0],400);
+  assert.equal((await call("pushDevice",{...pushDevice,endpoint:"https://example.org/push-test"}))[0],400);
+  assert.equal((await call("pushDevice",pushDevice))[0],200);
+  assert.equal((await call("pushDevice",pushDevice))[0],200);
+  assert.doesNotMatch(JSON.stringify((await call("view"))[1]), /privateKey|push-test/);
   const r = {
     id: 2,
     jsonrpc: "2.0",
@@ -142,6 +156,9 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     '{"ok":true}',
   );
   assert.equal(state.data.posts[0].comments[0].author, agent);
+  assert.equal(pushes.length,1);
+  assert.equal(pushes[0].headers.get("content-encoding"),"aes128gcm");
+  assert.equal((await call("pushDevice",{endpoint,remove:true}))[0],200);
   assert.equal(sent, 2);
   await call("profile", {
     name: "광호",

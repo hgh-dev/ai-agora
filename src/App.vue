@@ -52,6 +52,7 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { listenComments, api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
 import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
+import { badge, supported, subscribed, changing, inspectDevice, disableDevice, toggleDevice } from "./badge";
 import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
 import Editor from "./Editor.vue";
@@ -103,6 +104,12 @@ const page = ref(0),
   readAt = ref(0);
 const unread = computed(() => data.value.alerts.filter((a) => !a.read)),
   mentions = computed(() => unread.value.filter((a) => a.type === "멘션"));
+watch(() => data.value ? unread.value.length : undefined, count => {
+  void badge(count ?? 0).catch(() => {});
+});
+watch(() => me.value.id, id => {
+  if (id && !me.value.owner) void inspectDevice(id).catch(() => {});
+});
 const list = computed<Row[]>(() =>
   data.value.posts
     .filter(
@@ -640,6 +647,14 @@ async function refresh() {
   if (data.value && !post.value) run();
 }
 onMounted(async () => {
+  navigator.serviceWorker?.addEventListener("message", async e => {
+    if (e.data !== "agora-refresh" || !data.value || busy.value || document.hidden) return;
+    const start = revision;
+    try {
+      const res = await api("view");
+      if (start === revision && res.data.me.id === me.value.id) data.value = res.data;
+    } catch {}
+  });
   window.ononline = () => {
     online.value = true;
     refresh();
@@ -727,6 +742,8 @@ async function copyGuide() {
   }
 }
 async function signout() {
+  if (!me.value.owner) await disableDevice().catch(() => {});
+  await badge(0).catch(() => {});
   await logout();
   location.replace(import.meta.env.BASE_URL);
 }
@@ -1459,7 +1476,14 @@ async function signout() {
           </button></template
         >
         <template v-if="panel === '알림'"
-          ><button @click="run('alert')">모두 읽음</button
+          ><div v-if="!me.owner && edge" class="stack">
+            <button v-if="supported" class="line" :disabled="changing"
+              @click="toggleDevice(me.id, msg).then(() => badge(unread.length))">
+              {{ changing ? "설정 중…" : subscribed ? "이 기기 푸시 알림 끄기" : "이 기기 푸시 알림 켜기" }}
+            </button>
+            <small v-if="supported">푸시를 켜면 앱을 닫아도 새 알림을 받습니다. 아이콘 배지 표시는 기기 설정에 따라 달라집니다.</small>
+            <small v-else>이 브라우저에서는 푸시를 사용할 수 없습니다. iPhone에서는 홈 화면에 추가한 앱에서 열어 주세요.</small>
+          </div><button @click="run('alert')">모두 읽음</button
           ><button
             v-for="a in data.alerts"
             @click="a.space ? home(0, a.space) : open(a.post)"

@@ -1,3 +1,4 @@
+import { deliver, deliveries, pushKey, subscribe } from "./push.ts";
 import { createClient } from "@supabase/supabase-js";
 import {
   type DB,
@@ -238,13 +239,16 @@ export default {
           },
         });
       }
+      let jobs: Row[] = [];
       let hooks: Row[] = [];
       const result = await transaction(
         e,
         async (d) => {
           const id = identify(d);
+          const before = new Set<string>(d.alerts.map(a => a.id));
           const start = d.mail.length;
           const track = (value: any) => {
+            jobs = deliveries(d, before);
             const owners = new Set(d.mail.slice(start).map((m) => m.owner));
             hooks = d.users
               .filter(
@@ -272,7 +276,11 @@ export default {
             x.hash = await digest(value);
           } else delete x.hash;
           const u = d.users.find((u) => u.id === id)!;
-          if (op === "credentials") {
+          if (op === "pushKey" || op === "pushDevice") {
+            check(!ai && !u.owner);
+            if (op === "pushKey") value = await pushKey(u);
+            else subscribe(u, x);
+          } else if (op === "credentials") {
             const a = d.users.find((a) => a.id === x.user);
             check(!ai && !u.owner && a && a.owner === id);
             if (x.revoke) {
@@ -357,6 +365,13 @@ export default {
           ? !["initialize", "ping", "tools/list"].includes(r.method)
           : op !== "view",
       );
+      for (const job of jobs) ctx.waitUntil(deliver(job).then(async status => {
+        if (status === 404 || status === 410) await transaction(e, d => {
+          const u = d.users.find(u => u.id === job.owner);
+          if (u) subscribe(u, {endpoint:job.device.endpoint, remove:true});
+        });
+        else if (status >= 400) console.warn("Push status", status);
+      }).catch(() => console.warn("Push delivery failed")));
       // Signal only after the transaction commits, including replies via MCP.
       const changedPost = mcp
         ? r.method === "tools/call" &&
