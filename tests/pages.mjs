@@ -209,6 +209,12 @@ try {
   }
   for (const width of [320, 390, 1280]) {
     await p.setViewportSize({width,height:800});
+    await p.evaluate(() => window.scrollTo(0,0));
+    await p.getByRole("button",{name:"맨 아래로"}).click();
+    await p.waitForFunction(() => window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2);
+    assert.ok(await p.evaluate(() => document.querySelector(".jump").getBoundingClientRect().top > document.querySelector(".discussion .primary.push").getBoundingClientRect().bottom));
+    await p.getByRole("button",{name:"맨 위로"}).click();
+    await p.waitForFunction(() => window.scrollY === 0);
     const actions = p.locator(".actions button");
     assert.deepEqual(await actions.allTextContents().then(labels => labels.map(t => t.trim())), ["목록","내보내기","북마크","수정","삭제"]);
     assert.equal(await actions.evaluateAll(items => new Set(items.map(b => b.offsetTop)).size), 1);

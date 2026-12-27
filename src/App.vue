@@ -54,6 +54,7 @@ import DOMPurify from "dompurify";
 import { listenComments, api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
 import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
 import { badge, supported, subscribed, changing, inspectDevice, disableDevice, toggleDevice } from "./badge";
+import ScrollButtons from "./ScrollButtons.vue";
 import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
 import Editor from "./Editor.vue";
@@ -906,7 +907,7 @@ async function signout() {
           ><ChevronDown />
         </button>
       </header>
-      <div class="wrap" v-if="room">
+      <div class="wrap" :class="{ discussion: post }" v-if="room">
         <p v-if="demo" class="demo-notice">체험판 · 예시 데이터입니다. 변경 내용은 이 브라우저에만 저장됩니다.</p>
         <details v-if="data.pending?.length && !post && page===0" class="card pad" :open="!!me.owner">
           <summary>답변 대기 · {{ data.pending.length }}건</summary>
@@ -1215,6 +1216,7 @@ async function signout() {
         </template>
       </div>
       <div class="empty" v-else>허용된 공간이 없습니다.</div>
+      <ScrollButtons v-if="post && !panel && !drawer && !commentMenu" />
     </main>
     <div v-if="panel" class="veil modal" @click.self="close">
       <section
