@@ -1247,7 +1247,7 @@ async function signout() {
     <div v-if="panel" class="veil modal" @click.self="close">
       <section
         class="card pad dialog stack"
-        :class="{ wide: panel === '새 의제' || panel === '의제 수정' }"
+        :class="{ settingsFull: panel === '설정', wide: panel === '새 의제' || panel === '의제 수정' }"
       >
         <div class="row">
           <h2>{{ panel }}</h2>
