@@ -209,6 +209,14 @@ try {
   }
   for (const width of [320, 390, 1280]) {
     await p.setViewportSize({width,height:800});
+    for (const head of await p.locator(".comment-head").all()) {
+      const more = head.getByRole("button", {name:"댓글 더보기"});
+      await more.click();
+      assert.equal(await head.locator(".comment-options button svg").count(), 2);
+      assert.ok(await head.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await more.press("Escape");
+      assert.equal(await head.locator(".comment-options").count(), 0);
+    }
     for (const row of await p.locator(".comment-actions").all()) {
       assert.equal(await row.locator("svg").count(),3);
       assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth));

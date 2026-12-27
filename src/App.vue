@@ -36,7 +36,7 @@ import {
   Moon,
   LogOut,
   Check,
-  Ellipsis,
+  Ellipsis, Pencil,
   SquarePen,
   Trash2,
   Download,
@@ -649,7 +649,14 @@ async function refresh() {
     } catch {}
   if (data.value && !post.value) run();
 }
+const commentMenu = ref("");
+watch(focus, () => commentMenu.value = "");
 onMounted(async () => {
+  const dismiss = (event: Event) => {
+    if (!(event.target as Element)?.closest?.(".comment-menu")) commentMenu.value = "";
+  };
+  document.addEventListener("pointerdown", dismiss);
+  document.addEventListener("focusin", dismiss);
   navigator.serviceWorker?.addEventListener("message", async e => {
     if (e.data !== "agora-refresh" || !data.value || busy.value || document.hidden) return;
     const start = revision;
@@ -1106,7 +1113,8 @@ async function signout() {
               :key="c.id"
               :class="{ reply: c.parent }"
             >
-              <div class="row flow">
+              <div class="row comment-head">
+                <div class="row flow">
                 <button @click="profile(c.author)">
                   <Avatar :u="user(c.author)" /><strong>{{
                     user(c.author).name
@@ -1114,6 +1122,25 @@ async function signout() {
                   @{{ user(c.author).handle }}</button
                 ><small>{{ ago(c.time) }} {{ c.edited ? "수정됨" : "" }}</small
                 ><i v-if="c.time > readAt" /><b v-if="c.final">종합 의견</b>
+              </div>
+                <div v-if="!c.removed && c.author === me.id && !me.owner"
+                  class="comment-menu push"
+                  @keydown.esc.stop="commentMenu = ''; ($event.currentTarget as HTMLElement).querySelector('button')?.focus()">
+                  <button aria-label="댓글 더보기" :aria-expanded="commentMenu === c.id"
+                    @click="commentMenu = commentMenu === c.id ? '' : c.id">
+                    <Ellipsis aria-hidden="true" />
+                  </button>
+                  <div v-if="commentMenu === c.id" class="comment-options">
+                    <button @click="
+                      commentMenu = '';
+                      reply = { body: c.body, comment: c.id, key: uid(), files: [...c.files] };
+                      ($refs.replyBox as HTMLElement).scrollIntoView();
+                    "><Pencil aria-hidden="true" />수정</button>
+                    <button @click="commentMenu = ''; modal('댓글 삭제', { comment: c.id })">
+                      <Trash2 aria-hidden="true" />삭제
+                    </button>
+                  </div>
+                </div>
               </div>
               <small v-if="c.parent"
                 >↳
@@ -1144,23 +1171,6 @@ async function signout() {
                 >
                   <Reply aria-hidden="true" />답글
                 </button>
-                <template v-if="c.author === me.id && !me.owner"
-                  ><button
-                    @click="
-                      reply = {
-                        body: c.body,
-                        comment: c.id,
-                        key: uid(),
-                        files: [...c.files],
-                      };
-                      ($refs.replyBox as HTMLElement).scrollIntoView();
-                    "
-                  >
-                    수정</button
-                  ><button @click="modal('댓글 삭제', { comment: c.id })">
-                    삭제
-                  </button></template
-                >
                 <button
                   v-if="post.author === me.id"
                   :class="{ on: c.final }"
