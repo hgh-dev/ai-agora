@@ -434,7 +434,7 @@ h1 {
 option {
   background: var(--card);
 }
-article {
+.board > article {
   display: grid;
   align-items: center;
   grid-template-columns: 44px minmax(0, 1fr) 126px 62px 88px 25px;
@@ -444,7 +444,7 @@ article {
   padding: 17px 25px;
   cursor: pointer;
 }
-article:hover {
+.board > article:hover {
   background: var(--bg);
 }
 .symbol {
@@ -744,7 +744,7 @@ details > div {
   :root {
     --side: 215px;
   }
-  article {
+  .board > article {
     grid-template-columns: 42px 1fr 100px 46px 78px 20px;
     gap: 10px;
     padding: 16px;
@@ -850,7 +850,7 @@ details > div {
   .filters svg:last-child {
     margin-left: -17px;
   }
-  article {
+  .board > article {
     grid-template-columns: 36px 1fr 43px 70px 20px;
     gap: 9px;
     min-height: 98px;

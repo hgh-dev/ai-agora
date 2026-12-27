@@ -60,7 +60,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 try {
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 838, 390, 320]) {
     const { d, a, id } = setup();
     const page = await browser.newPage({
       viewport: { width, height: 820 },
@@ -121,6 +121,17 @@ try {
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,
     );
+    for (const tab of [2, 0]) {
+      await page.locator(".inTabs button").nth(tab).click();
+      await page.locator(".inGroup summary").click();
+      const widths = await page.locator(".inVisit").first().evaluate(el => {
+        const parent = el.parentElement;
+        const style = getComputedStyle(parent);
+        return [el.clientWidth, parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)];
+      });
+      console.log(width, tab, widths);
+      assert.ok(Math.abs(widths[0]-widths[1]) <= 1, "알림 내용이 행 전체 너비를 사용해야 합니다");
+    }
     await page.locator(".inVisit").first().click();
     await page.locator("#comment-" + source).waitFor();
     assert.equal(await label(), "알림 3건, 미확인 2건, 답변 대기 2건");
