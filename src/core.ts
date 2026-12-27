@@ -157,6 +157,48 @@ export function scope(d: DB, id: string) {
   );
   return { me, user, spaces, roster, posts, alerts };
 }
+// A read receipt is independent of the recipient's response decision.
+function receipt(me: Row, source: string, result: string, alerts: Row[]) {
+  for (const a of alerts) if (a.to === me.id && a.source === source) a.read = true;
+  if (!result) return;
+  (me.decisions ??= {})[source] = result;
+  if (me.owner && me.apiDone && !me.apiDone.includes(source)) me.apiDone.push(source);
+}
+function responses(p: Row, account: Row) {
+  const rows = new Map<string,Row>(), own = new Set<string>(), waiting = new Set<string>();
+  const done = new Set(account.apiDone || []);
+  const active = status(p) === states[0], id = account.id;
+  const invited = account.owner && p.agents.includes(id);
+  function add(r: Row, needed: boolean) {
+    const result = account.decisions?.[r.id] || (done.has(r.id) ? "ack" : "");
+    if (active && needed && !result) waiting.add(r.id);
+    rows.set(r.id, {result,waiting:waiting.has(r.id),time:r.time});
+  }
+  if (p.author !== id) add(p,invited || p.mentions?.includes(id));
+  for (const c of p.comments) {
+    if (c.removed) continue;
+    if (c.author !== id) {
+      add(c,c.mentions?.includes(id) || own.has(c.parent));
+      continue;
+    }
+    own.add(c.id);
+    const sources = [c.parent,c.responseTo];
+    if (c.key?.startsWith("api-")) sources.push(c.key.slice(4));
+    if (invited) {
+      sources.push(p.id);
+      // Legacy unthreaded answers predate per-source receipts.
+      if (!c.responseTo && !c.parent) sources.push(...waiting);
+    }
+    for (const source of sources) {
+      const item = rows.get(source);
+      if (!item) continue;
+      item.result = "answered";
+      item.waiting = false;
+      waiting.delete(source);
+    }
+  }
+  return rows;
+}
 export function view(d: DB, id: string) {
   const { me, spaces, roster, posts, alerts } = scope(d, id);
   const visible = new Set(
@@ -225,36 +267,19 @@ export function view(d: DB, id: string) {
     });
   // A read receipt alone never resolves an invitation. Keep the latest call per agent and agenda.
   const pending: Row[] = [];
+  const outcomes: Row = {};
   for (const p of posts) {
-    if (status(p) !== states[0]) continue;
-    for (const agent of users.filter(
-      (u) =>
-        u.owner &&
-        (u.owner === id || u.id === id) &&
-        u.inSpaces.includes(p.space) &&
-        p.agents.includes(u.id),
-    )) {
-      let source = p.id,
-        time = p.time;
-      for (const c of p.comments) {
-        if (c.removed) continue;
-        if (c.author === agent.id) source = "";
-        else if (c.mentions?.includes(agent.id)) {
-          source = c.id;
-          time = c.time;
-        }
-      }
-      if (source)
-        pending.push({
-          agent: agent.id,
-          post: p.id,
-          source,
-          time,
-          title: p.title,
-        });
+    const mine = responses(p,me);
+    for (const [source,item] of mine) if (item.result || item.waiting) outcomes[source] = item;
+    for (const agent of users.filter(u => u.owner && (u.owner === id || u.id === id) &&
+        u.inSpaces.includes(p.space) && p.agents.includes(u.id))) {
+      const rows = agent.id === id ? mine : responses(p,d.users.find(u=>u.id===agent.id)!);
+      for (const [source,item] of rows) if (item.waiting)
+        pending.push({agent:agent.id,post:p.id,source,time:item.time,title:p.title});
     }
   }
   return {
+    outcomes,
     pending: pending.sort((a, b) => b.time - a.time),
     me: {
       id,
@@ -431,6 +456,14 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     return room.id;
   }
   if (op === "alert") {
+    if (x.source || x.result) {
+      check(p && typeof x.source === "string" && ["read","ack","answered"].includes(x.result));
+      const item = responses(p,me).get(x.source);
+      check(item && (item.waiting || alerts.some(a=>a.post===p.id && a.source===x.source)));
+      check(x.result === "read" || item.waiting);
+      receipt(me,x.source,x.result === "read" ? "" : x.result,alerts);
+      return;
+    }
     for (const a of alerts) if (!x.alert || a.id === x.alert) a.read = true;
     return;
   }
@@ -466,6 +499,14 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       return u.id;
     });
     r.mentions = targets;
+    // Fan out only in-app events. Mail still uses explicit targets.
+    if (r !== q) {
+      if (!x.comment) extra = [...extra,...p!.agents.filter((i:string)=>available.some(u=>u.id===i))];
+      for (const a of d.alerts) if (a.source === r.id) {
+        if (targets.includes(a.to)) a.type = "멘션";
+        else if (extra.includes(a.to) || q.agents.includes(a.to)) a.type = r.parent ? "답글" : "댓글";
+      }
+    }
     d.alerts = d.alerts.filter(
       (a) => a.source !== r.id || a.type !== "멘션" || targets.includes(a.to),
     );
@@ -478,7 +519,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
           to,
           from: id,
           time: now,
-          type: targets.includes(to) ? "멘션" : r === q ? "새 의제" : "댓글",
+          type: targets.includes(to) ? "멘션" : r === q ? "새 의제" : r.parent ? "답글" : "댓글",
         });
     return targets;
   }
@@ -494,7 +535,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     for (const owner of new Set(owners)) {
       const u = user(owner);
       if (!u) continue;
-      const local = enabled.map(i => user(i)).filter(a => a?.owner === owner);
+      const local = enabled.map(i => user(i)).filter((a): a is Row => !!a && a.owner === owner);
       const primary = u.primaryMail !== false && u.email;
       const naver = u.admin && u.naver;
       const destinations = new Set(local.map(a => a.kind.toUpperCase() === "BIRD" ? naver : primary).filter(Boolean));
@@ -608,7 +649,11 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       return;
     case "read":
       me.seen[p.id] = now;
-      alerts.filter((a) => a.post === p.id).forEach((a) => (a.read = true));
+      if (!x.visitOnly) {
+        const source = x.source || p.id;
+        check(source === p.id || p.comments.some((r:Row)=>!r.removed && r.id===source));
+        receipt(me,source,"",alerts);
+      }
       return;
     case "status":
       check(author && states.includes(x.status));
@@ -686,6 +731,14 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       const targets = notify({ ...p, agents: agentsAfter }, r, [p.author, parent?.author].filter(Boolean));
       p.agents = agentsAfter.filter(i => p.agents.includes(i) || targets.includes(i));
       if (!c) {
+        const rows = responses(p,me);
+        const explicit = x.parent || x.responseTo;
+        const target = explicit || (me.owner && [...rows].reverse().find(([,item]) => item.waiting)?.[0]);
+        if (target && rows.has(target)) {
+          r.responseTo = target;
+          receipt(me,target,"answered",alerts);
+        }
+        if (me.owner) receipt(me,p.id,"answered",alerts);
         p.comments.push(r);
         const agents = targets.filter((i) => i !== id && user(i)?.owner);
         if (

@@ -26,7 +26,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   const now = Date.now();
   me.apiLast = now;
   const handle = (i: string) => user(i)?.handle ?? "unknown";
-  const done = new Set<string>(me.apiDone || []);
+  const done = new Set<string>([...(me.apiDone || []), ...Object.keys(me.decisions || {})]);
   const url = (p: Row, r: Row) =>
     base + "#" + p.id + (p === r ? "" : "/" + r.id);
   const describe = (p: Row, r: Row) => ({
@@ -170,9 +170,11 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
       id: p.id,
       body,
       parent: parent ?? undefined,
+      responseTo: source,
       key: "api-" + key,
     });
   const comment = find()!;
   mark([p.id, source]);
+  if (!prior) (me.decisions ??= {})[source] = "answered";
   return { ok: true, id: comment.id, url: url(p, comment), duplicate: !!prior };
 }

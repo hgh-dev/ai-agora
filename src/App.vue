@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inboxModel } from "./inbox.ts";
 import instantScript from "./instant.gs?raw";
 import gmailScript from "./gmail.gs?raw";
 import { ref, computed, watch, nextTick, onMounted } from "vue";
@@ -105,9 +106,28 @@ const page = ref(0),
   handle = ref(""),
   search = ref<HTMLInputElement>(),
   readAt = ref(0);
-const unread = computed(() => data.value.alerts.filter((a) => !a.read)),
+const inbox = computed(()=>inboxModel(data.value)), alertTab = ref(0);
+const groups = computed(()=>{
+  const map = new Map<string,Row[]>();
+  for(const item of inbox.value.tabs[alertTab.value]){
+    const key = item.post || item.space || item.key;
+    if(!map.has(key)) map.set(key,[]);
+    map.get(key)!.push(item);
+  }
+  return [...map];
+});
+function decideAlert(a:Row,result:string) {
+  if(a.source) return run("alert",{id:a.post,source:a.source,result});
+  if(a.id) return run("alert",{alert:a.id});
+}
+async function visitAlert(a:Row) {
+  if(a.space) home(0,a.space);
+  else await open(a.post+(a.source && a.source!==a.post ? "/"+a.source:""),!a.source);
+  if(!a.source && a.unread) await decideAlert(a,"read");
+}
+const unread = computed(() => inbox.value.tabs[0]),
   mentions = computed(() => unread.value.filter((a) => a.type === "멘션"));
-watch(() => data.value ? unread.value.length : undefined, count => {
+watch(() => data.value ? inbox.value.count : undefined, count => {
   void badge(count ?? 0).catch(() => {});
 });
 watch(() => me.value.id, id => {
@@ -217,6 +237,7 @@ function home(i = 0, s = space.value) {
 function modal(name: string, obj: Row = {}) {
   close();
   form.value = JSON.parse(JSON.stringify(obj));
+  if (name === "알림") alertTab.value = 0;
   panel.value = name;
 }
 function profile(id: string) {
@@ -336,7 +357,7 @@ async function run(op = "view", x: Row = {}, done?: (v: any) => void) {
     busy.value = false;
   }
 }
-async function open(path: string) {
+async function open(path: string, visitOnly = false) {
   const [id, comment] = path.split("/");
   const p = data.value.posts.find((p) => p.id === id);
   if (!p) return msg("열 수 없는 의제입니다.");
@@ -351,7 +372,7 @@ async function open(path: string) {
     key: uid(),
   };
   if (!comment) window.scrollTo(0, 0);
-  await run("read", { id });
+  await run("read", { id, source:comment || id, visitOnly });
   if (location.hash !== "#" + path) return;
   if (comment) {
     await nextTick();
@@ -450,6 +471,7 @@ function send() {
     {
       ...reply.value,
       body: withPhotoText(reply.value),
+      responseTo: location.hash.split("/")[1],
       inviteAgents: invitations.value.map(u => u.id),
       id: focus.value,
       files: reply.value.files.map((f) => f.id),
@@ -715,6 +737,16 @@ onMounted(async () => {
       search.value?.focus();
     }
   };
+  let pollingInbox = false;
+  setInterval(async () => {
+    if (pollingInbox || document.hidden || post.value || !data.value || busy.value || !navigator.onLine || (panel.value && panel.value !== "알림")) return;
+    pollingInbox = true;
+    const start = revision;
+    try {
+      const res = await api("view");
+      if (start === revision && !busy.value && res.data.me.id === data.value?.me.id) data.value = res.data;
+    } catch { /* next poll retries */ } finally { pollingInbox = false; }
+  }, 15000);
   document.onvisibilitychange = () => {
     if (!document.hidden) refresh();
   };
@@ -924,8 +956,8 @@ async function signout() {
           /><button v-if="q" @click="q = ''"><X /></button
           ><kbd v-else>/</kbd></label
         >
-        <button title="알림" class="bell" @click="modal('알림')">
-          <Bell /><i v-if="unread.length" />
+        <button title="알림" class="bell" :aria-label="inbox.label" @click="modal('알림')">
+          <Bell /><b v-if="inbox.count" class="inBadge" aria-hidden="true">{{ inbox.count }}</b>
         </button>
         <button
           class="row account"
@@ -940,7 +972,7 @@ async function signout() {
         <details v-if="data.pending?.length && !post && page===0" class="card pad" :open="!!me.owner">
           <summary>답변 대기 · {{ data.pending.length }}건</summary>
           <small>모든 공간에서 최근 초대나 멘션 이후 해당 비서의 댓글이 없는 의제입니다.</small>
-          <button class="row flow" v-for="item in data.pending" :key="item.post+item.agent" @click="open(item.post+(item.source===item.post?'':'/'+item.source))">
+          <button class="row flow" v-for="item in data.pending" :key="item.post+item.agent+item.source" @click="open(item.post+(item.source===item.post?'':'/'+item.source))">
             <strong>@{{user(item.agent).handle}}</strong>{{item.title}}<small>{{ago(item.time)}}</small>
           </button>
         </details>
@@ -1250,7 +1282,7 @@ async function signout() {
     <div v-if="panel" class="veil modal" @click.self="close">
       <section
         class="card pad dialog stack"
-        :class="{ settingsFull: panel === '설정', wide: panel === '새 의제' || panel === '의제 수정' }"
+        :class="{ inDialog: panel === '알림', settingsFull: panel === '설정', wide: panel === '새 의제' || panel === '의제 수정' }"
       >
         <div class="row">
           <h2>{{ page === 5 && panel === '새 의제' ? '새 공지' : panel }}</h2>
@@ -1550,27 +1582,36 @@ async function signout() {
             저장
           </button></template
         >
-        <template v-if="panel === '알림'"
-          ><div v-if="!me.owner && edge" class="stack">
-            <button v-if="supported" class="line" :disabled="changing"
-              @click="toggleDevice(me.id, msg).then(() => badge(unread.length))">
-              {{ changing ? "설정 중…" : subscribed ? "이 기기 푸시 알림 끄기" : "이 기기 푸시 알림 켜기" }}
+        <template v-if="panel === '알림'">
+          <div class="inTabs" role="group" aria-label="알림 필터">
+            <button v-for="(name,index) in ['미확인','답변 대기','전체']" :key="name" :aria-pressed="alertTab===index" @click="alertTab=index">
+              {{ name }} <b>{{inbox.tabs[index].length}}</b>
             </button>
-            <small v-if="supported">푸시를 켜면 앱을 닫아도 새 알림을 받습니다. 아이콘 배지 표시는 기기 설정에 따라 달라집니다.</small>
-            <small v-else>이 브라우저에서는 푸시를 사용할 수 없습니다. iPhone에서는 홈 화면에 추가한 앱에서 열어 주세요.</small>
-          </div><button @click="run('alert')">모두 읽음</button
-          ><button
-            v-for="a in data.alerts"
-            @click="a.space ? home(0, a.space) : open(a.source && a.source !== a.post ? a.post + '/' + a.source : a.post)"
-          >
-            <i v-if="!a.read" />{{ user(a.from).name }} · {{ a.type }} ·
-            {{
-              data.posts.find((p) => p.id === a.post)?.title ||
-              data.spaces.find((s) => s.id === a.space)?.name
-            }}
-            · {{ ago(a.time) }}</button
-          ><small v-if="!data.alerts.length">알림이 없습니다.</small></template
-        >
+          </div>
+          <p v-if="!groups.length" class="inEmpty">{{ ['미확인 알림이 없습니다.', '답변 대기 중인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
+          <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="rows.length===1">
+            <summary>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
+            <article v-for="a in rows" :key="a.key">
+              <button class="inVisit" :disabled="busy" @click="visitAlert(a)">
+                <span class="inType">{{a.type}} · {{a.author}}</span>
+                <strong>{{a.title}}</strong>
+                <span class="inPreview">{{a.preview}}</span>
+                <time :datetime="new Date(a.time).toISOString()">{{new Date(Number(a.time)+32400000).toISOString().slice(0,19).replace('T',' ')}} KST</time>
+                <span class="inState">
+                  <b v-if="a.unread">미확인</b><span v-else-if="a.personal">확인함</span>
+                  <b v-if="a.waiting">답변 대기</b>
+                  <span v-if="a.result">{{a.result==='answered'?'답변 완료':'응답 불필요'}}</span>
+                  <b v-for="agent in a.agents" :key="agent">@{{user(agent).handle}} 답변 대기</b>
+                </span>
+              </button>
+              <div class="inActions" v-if="a.unread || a.waiting">
+                <button v-if="a.unread" :disabled="busy" @click="decideAlert(a,'read')">읽음 처리</button>
+                <button v-if="a.waiting" :disabled="busy" @click="decideAlert(a,'answered')">답변 완료</button>
+                <button v-if="a.waiting" :disabled="busy" @click="decideAlert(a,'ack')">응답 불필요</button>
+              </div>
+            </article>
+          </details>
+        </template>
         <template v-if="panel === '설정'">
           <div class="prefBox themePref"><h3 class="prefTitle">화면 모드</h3>
           <button @click="dark = !dark">
@@ -1622,6 +1663,14 @@ async function signout() {
           <div class="prefSave"><button class="primary" @click="run('profile', form, close)">
               프로필 및 알림 저장
             </button></div>
+          <div v-if="!me.owner && edge" class="prefBox"><h3 class="prefTitle">기기 푸시 알림</h3>
+            <button v-if="supported" class="line" :disabled="changing"
+              @click="toggleDevice(me.id, msg).then(() => badge(inbox.count))">
+              {{ changing ? "설정 중…" : subscribed ? "이 기기 푸시 알림 끄기" : "이 기기 푸시 알림 켜기" }}
+            </button>
+            <small v-if="supported">푸시를 켜면 앱을 닫아도 새 알림을 받습니다. 아이콘 배지 표시는 기기 설정에 따라 달라집니다.</small>
+            <small v-else>이 브라우저에서는 푸시를 사용할 수 없습니다. iPhone에서는 홈 화면에 추가한 앱에서 열어 주세요.</small>
+          </div>
           <section class="prefBox"><h3 class="prefTitle">워크스페이스 관리</h3>
           <div class="prefActions"><button @click="modal('공간 전환')">공간 관리</button>
             <button
