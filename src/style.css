@@ -199,6 +199,9 @@ main {
   margin-left: var(--side);
 }
 header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   height: 72px;
   background: var(--card);
   border-bottom: 1px solid var(--border);
@@ -1150,3 +1153,4 @@ html:has(.inDialog), body:has(.inDialog) { overflow:hidden; overscroll-behavior:
 .homeItem svg,.homeBlock > .row svg { width:17px; }
 .homeBlock p { color:var(--sub); }
 aside nav > hr { border:0; border-top:1px solid var(--border); margin:6px 10px; }
+html { scroll-padding-top: 80px; }
