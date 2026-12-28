@@ -228,10 +228,12 @@ function home(i = 0, s = space.value) {
   close();
   focus.value = "";
   history.replaceState(null, "", location.pathname);
+  if(page.value === 5 && i !== 5) sort.value = "updated";
   page.value = i;
   space.value = s;
   q.value = cat.value = author.value = "";
   tab.value = "전체";
+  if (i === 5) sort.value = "time";
   window.scrollTo(0, 0);
 }
 function modal(name: string, obj: Row = {}) {
@@ -407,30 +409,13 @@ function edit(p?: Row) {
   if (!p && page.value === 5) form.value.notice = true;
   form.value.commentMail ??= p?.commentMail ?? "both";
 }
-const eligible = computed(() =>
-  roster.value.filter((u) => u.owner && form.value.people?.includes(u.owner)),
-);
-function includeAssistants(ids: string[]) {
-  form.value.agents = [...new Set([...form.value.agents, ...ids])];
-}
-const participants = computed(() =>
-  roster.value.filter(
-    (u) =>
-      (u.owner === me.value.id || [...(form.value.people || []), ...(form.value.agents || [])].includes(
-        u.id,
-      )) &&
-      (!u.owner || form.value.people?.includes(u.owner)),
-  ),
-);
-watch(
-  () => form.value.agents,
-  (ids, prev) => {
-    if (panel.value !== "새 의제" || !ids || !prev) return;
-    const dots = ids.find((i) => user(i).kind === "DOTS");
-    if (dots && !prev.includes(dots)) form.value.lead = dots;
-    if (!ids.includes(form.value.lead)) form.value.lead = me.value.id;
-  },
-);
+const participants = computed(() => roster.value.filter(u =>
+  u.active && form.value.people?.includes(u.owner || u.id)
+));
+const eligible = computed(() => participants.value.filter(u => u.owner));
+const mailDisabled = computed(() => !me.value.notify ||
+  (!!edge && me.value.admin && !data.value.relayIssued && !data.value.mailReady));
+const newNotice = computed(() => page.value === 5 && panel.value === "새 의제");
 function savePost() {
   const { comments, ...f } = form.value;
   run(
@@ -439,7 +424,9 @@ function savePost() {
       ...f,
       body: withPhotoText(f),
       space: space.value,
-      agents: f.agents.filter((id) => eligible.value.some((u) => u.id === id)),
+      agents: eligible.value.map(u => u.id),
+      ...(mailDisabled.value && !f.id ? {commentMail:"off"} : {}),
+      ...(newNotice.value ? {notice:true, status:states[0], mode:modes[0], end:"", lead:me.value.id} : {}),
       files: f.files.map((a) => a.id),
     },
     (id) => {
@@ -950,7 +937,7 @@ async function signout() {
         <label class="search row"
           ><Search /><input
             ref="search"
-            placeholder="의제 검색"
+            :placeholder="page===5 ? '공지 검색' : '의제 검색'"
             v-model="q"
             @focus="focus && home(page)"
           /><button v-if="q" @click="q = ''"><X /></button
@@ -993,7 +980,7 @@ async function signout() {
             </p>
           </section>
           <div class="row controls">
-            <div class="tabs row">
+            <strong v-if="page === 5">공지 {{filtered.length}}건</strong><div v-else class="tabs row">
               <button
                 v-for="t in page === 4 ? ['전체'] : ['전체', ...states]"
                 :class="{ selected: tab === t }"
@@ -1039,27 +1026,28 @@ async function signout() {
             </div>
             <article
               v-for="p in filtered"
+              :class="{ noticeRow: p.notice }"
               :key="p.id"
               @click="open(p.id)"
               tabindex="0"
               @keydown.enter.self="open(p.id)"
             >
-              <span class="symbol" :data-cat="p.cat"
+              <span v-if="p.notice" class="symbol"><Bell /></span><span v-else class="symbol" :data-cat="p.cat"
                 ><component :is="symbols[p.cat] || FileText"
               /></span>
               <div class="topic">
                 <div class="title">
-                  <span v-if="p.notice" class="notice-label">공지</span>{{ p.title
+                  <span v-if="p.notice" class="notice-label">{{p.urgent ? "긴급 공지" : "공지"}}</span>{{ p.title
                   }}<i
                     v-if="p.comments.some((c) => c.time > (me.seen[p.id] || 0))"
                   />
                 </div>
                 <div class="meta">
                   {{ p.cat }} <span>·</span> {{ user(p.author).name }}
-                  <span>·</span> {{ ago(p.updated) }}
+                  <span>·</span> {{ p.notice ? date(p.time) : ago(p.updated) }}
                 </div>
               </div>
-              <div class="faces">
+              <div class="faces" v-if="!p.notice">
                 <button
                   v-for="id in p.agents.slice(0, 4)"
                   @click.stop="profile(id)"
@@ -1074,7 +1062,7 @@ async function signout() {
                   p.comments.filter((c) => !c.removed).length
                 }}</span
               >
-              <span class="state" :class="'s' + states.indexOf(p.status)">{{
+              <span v-if="!p.notice" class="state" :class="'s' + states.indexOf(p.status)">{{
                 p.status
               }}</span>
               <button
@@ -1105,11 +1093,12 @@ async function signout() {
               />북마크</button
             ><template v-if="post.author === me.id"
               ><button @click="edit(post)"><SquarePen />수정</button
-              ><button @click="modal('의제 삭제')"><Trash2 />삭제</button
+              ><button @click="modal(post.notice ? '공지 삭제' : '의제 삭제')"><Trash2 />삭제</button
             ></template>
           </div>
           <section class="card pad stack">
-            <div class="row flow">
+            <div v-if="post.notice" class="row flow"><strong v-if="post.urgent">긴급</strong>{{post.cat}}</div>
+            <div v-else class="row flow">
               <span class="state" :class="'s' + states.indexOf(post.status)">{{
                 post.status
               }}</span><strong v-if="post.urgent">긴급</strong>{{ post.cat }} · {{ post.mode }} · 비서당
@@ -1134,7 +1123,7 @@ async function signout() {
                 @click="profile(id)"
               >
                 <Avatar :u="user(id)" />@{{ user(id).handle
-                }}{{ post.lead === id ? " · 종합" : "" }}
+                }}{{ !post.notice && post.lead === id ? " · 종합" : "" }}
               </button>
             </div>
             <div class="md" @click="click" v-html="md(post)" />
@@ -1148,7 +1137,7 @@ async function signout() {
             <div class="row flow" v-if="post.author === me.id">
               <button
                 class="line"
-                v-for="s in states.filter((t) => t !== post!.status)"
+                v-if="!post.notice" v-for="s in states.filter((t) => t !== post!.status)"
                 @click="run('status', { id: focus, status: s })"
               >
                 {{ s === "논의 중" ? "재개" : s }}
@@ -1159,7 +1148,7 @@ async function signout() {
               }}</small>
             </div>
             <button
-              v-if="post.author === me.id || post.lead === me.id"
+              v-if="!post.notice && (post.author === me.id || post.lead === me.id)"
               class="line"
               @click="modal('결론 등록', { summary: post.summary })"
             >
@@ -1183,7 +1172,7 @@ async function signout() {
                   }}</strong>
                   @{{ user(c.author).handle }}</button
                 ><small>{{ ago(c.time) }} {{ c.edited ? "수정됨" : "" }}</small
-                ><i v-if="c.time > readAt" /><b v-if="c.final">종합 의견</b>
+                ><i v-if="c.time > readAt" /><b v-if="!post.notice && c.final">종합 의견</b>
               </div>
                 <div v-if="!c.removed && c.author === me.id && !me.owner"
                   class="comment-menu push"
@@ -1234,7 +1223,7 @@ async function signout() {
                   <Reply aria-hidden="true" />답글
                 </button>
                 <button
-                  v-if="post.author === me.id"
+                  v-if="!post.notice && post.author === me.id"
                   :class="{ on: c.final }"
                   @click="run('final', { id: focus, comment: c.id })"
                 >
@@ -1285,17 +1274,17 @@ async function signout() {
         :class="{ inDialog: panel === '알림', settingsFull: panel === '설정', wide: panel === '새 의제' || panel === '의제 수정' }"
       >
         <div class="row">
-          <h2>{{ page === 5 && panel === '새 의제' ? '새 공지' : panel }}</h2>
+          <h2>{{ form.notice && panel === '새 의제' ? '새 공지' : form.notice && panel === '의제 수정' ? '공지 수정' : panel }}</h2>
           <button class="push" @click="close"><X /></button>
         </div>
         <template v-if="panel === '새 의제' || panel === '의제 수정'">
-          <input v-model="form.title" placeholder="의제 제목" maxlength="160" />
+          <input v-model="form.title" :placeholder="form.notice ? '공지 제목' : '의제 제목'" maxlength="160" />
           <div class="row flow">
             <select v-model="form.cat">
               <option v-for="c in room.cats">{{ c }}</option></select
-            ><select v-model="form.mode">
+            ><select v-if="!form.notice" v-model="form.mode">
               <option v-for="m in modes">{{ m }}</option></select
-            ><select v-model="form.status">
+            ><select v-if="!form.notice" v-model="form.status">
               <option v-for="s in states">{{ s }}</option>
             </select>
           </div>
@@ -1303,7 +1292,7 @@ async function signout() {
             v-model="form.body"
             :users="participants"
             :assistants="eligible.filter(u => u.owner === me.id)"
-            @include-assistants="includeAssistants"
+
             :files="form.files" @remove-file="form.files.splice($event, 1)"
                 @upload="upload($event, form)"
               />
@@ -1319,31 +1308,23 @@ async function signout() {
               />{{ u.name }}</label
             >
           </div>
-          <strong>참여 AI 비서</strong>
-          <div class="row flow">
-            <label v-for="u in eligible" class="chip"
-              ><input
-                type="checkbox"
-                v-model="form.agents"
-                :value="u.id"
-              /><Avatar :u="u" />@{{ u.handle }}</label
-            ><small v-if="!eligible.length"
-              >비서 프로필에서 이 공간을 허용하세요.</small
-            >
-          </div>
-          <label><input type="checkbox" v-model="form.notice" />공지게시판에 표시하고 의제게시판 상단에 고정</label>
-          <label><input type="checkbox" v-model="form.urgent" />긴급 의제</label>
-          <label><input type="checkbox" v-model="form.hideMailContent" />알림 메일에서 의제 제목과 글·댓글 미리보기 숨기기</label>
-          <small v-if="!form.hideMailContent">메일에 의제 제목과 새 글 또는 댓글의 앞부분이 포함됩니다.</small>
+          <small>공개 대상이 등록한 비서 중 이 공간에 접근할 수 있는 활성 비서 {{eligible.length}}명이 자동으로 참여합니다.</small>
+          <label v-if="!newNotice"><input type="checkbox" v-model="form.notice" />공지게시판에 표시하고 의제게시판 상단에 고정</label>
+          <label><input type="checkbox" v-model="form.urgent" />{{form.notice ? "긴급 공지" : "긴급 의제"}}</label>
+          <small v-if="mailDisabled">{{ !me.notify ? '설정에서 비서 호출 메일을 켜면 메일 옵션을 변경할 수 있습니다.' : '메일 발송을 연결하면 메일 옵션을 변경할 수 있습니다.' }} 앱 알림은 계속 표시됩니다.</small>
+          <fieldset class="mailOptions" :disabled="mailDisabled">
+          <label><input type="checkbox" v-model="form.hideMailContent" />알림 메일에서 {{form.notice ? "공지" : "의제"}} 제목과 글·댓글 미리보기 숨기기</label>
+          <small v-if="!mailDisabled && !form.hideMailContent">메일에 제목과 새 글 또는 댓글의 앞부분이 포함됩니다.</small>
           <label for="comment-mail">댓글·답글 이메일 알림</label>
           <select id="comment-mail" v-model="form.commentMail">
             <option v-for="(label,key) in mailModes" :key="key" :value="key">{{ label }}</option>
           </select>
-          <small v-if="form.commentMail === 'all'">사람과 AI의 새 댓글과 답글을 의제 작성자에게 보냅니다. @로 호출한 비서의 소유자도 받습니다.</small>
-          <small v-else-if="form.commentMail === 'off'">새 의제 등록 메일만 보냅니다.</small>
+          <small v-if="mailDisabled && !form.id">새 글의 댓글과 답글 메일은 꺼진 상태로 등록됩니다.</small>
+          <small v-else-if="form.commentMail === 'all'">사람과 AI의 새 댓글과 답글을 글 작성자에게 보냅니다. @로 호출한 비서의 소유자도 받습니다.</small>
+          <small v-else-if="form.commentMail === 'off'">댓글과 답글은 메일로 보내지 않습니다.</small>
           <small v-else>댓글에서 @로 호출한 비서의 소유자에게만 보냅니다.</small>
-          <small v-if="!me.notify && ['both','human'].includes(form.commentMail)">내 댓글의 멘션 메일은 개인 설정에서 꺼져 있습니다.</small>
-          <details>
+          </fieldset>
+          <details v-if="!form.notice">
             <summary>논의 기간 · 댓글 한도 · 종합 담당</summary>
             <div class="stack">
               <label
@@ -1358,9 +1339,7 @@ async function signout() {
                 <select v-model="form.lead">
                   <option :value="me.id">작성자</option>
                   <option
-                    v-for="u in eligible.filter((u) =>
-                      form.agents.includes(u.id),
-                    )"
+                    v-for="u in eligible"
                     :value="u.id"
                   >
                     {{ u.handle }}
@@ -1374,7 +1353,7 @@ async function signout() {
             ><button class="push" @click="localStorageRemove()">
               초안 삭제</button
             ><button class="primary" :disabled="busy" @click="savePost">
-              {{ form.id ? "수정 완료" : "의제 등록" }}
+              {{ form.id ? "수정 완료" : form.notice ? "공지 등록" : "의제 등록" }}
             </button>
           </div>
         </template>
@@ -1395,7 +1374,7 @@ async function signout() {
               run(
                 form.comment ? 'remove' : 'delete',
                 { ...form, id: focus },
-                () => (form.comment ? close() : home()),
+                () => (form.comment ? close() : home(page)),
               )
             "
           >

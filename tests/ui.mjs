@@ -13,6 +13,33 @@ try {
   });
   page.setDefaultTimeout(5000);
   await page.goto("http://localhost:5173", { waitUntil: "networkidle" });
+  await page.locator("nav button").filter({hasText:"공지게시판"}).click();
+  assert.equal(await page.locator(".tabs").count(),0);
+  await page.getByText("새 공지",{exact:true}).click();
+  assert.ok(await page.locator("#comment-mail").isDisabled());
+  assert.ok(await page.getByLabel(/알림 메일에서 공지 제목/).isDisabled());
+  assert.equal(await page.getByText("참여 AI 비서",{exact:true}).count(),0);
+  assert.equal(await page.locator(".dialog option").filter({hasText:"논의 중"}).count(),0);
+  await page.getByPlaceholder("공지 제목").fill("업데이트 안내");
+  await page.locator("textarea").fill("새 공지 내용");
+  await page.getByText("공지 등록",{exact:true}).click();
+  await page.locator("h1").filter({hasText:"업데이트 안내"}).waitFor();
+  assert.equal(await page.locator(".state").count(),0);
+  assert.equal(await page.getByText("결론 등록",{exact:true}).count(),0);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.agora).posts[0].agents.length),5);
+  await page.getByText("목록",{exact:true}).click();
+  for(const width of [320,390,768,1440]) {
+    await page.setViewportSize({width,height:940});
+    assert.ok(await page.locator(".noticeRow").first().evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+  await page.setViewportSize({width:1440,height:950});
+  await page.locator("nav button").filter({hasText:"의제게시판"}).click();
+  await page.getByText("새 의제",{exact:true}).click();
+  assert.ok(await page.locator("#comment-mail").isDisabled());
+  assert.ok(await page.getByLabel(/알림 메일에서 의제 제목/).isDisabled());
+  await page.keyboard.press("Escape");
+  await page.evaluate(()=>{const d=JSON.parse(localStorage.agora);d.users.find(u=>u.id==="me").notify=true;localStorage.agora=JSON.stringify(d)});
+  await page.reload({waitUntil:"networkidle"});
   for (const width of [1440, 390, 320, 768, 1010]) {
     await page.setViewportSize({ width, height: 950 });
     await page.screenshot({ path: "../scratch/" + width + ".png" });
@@ -33,10 +60,7 @@ try {
   await group.click();
   const expected = "@광호_DOTS @광호_GEMINI @광호_PICKLE @광호_BIRD @광호_MUSE ";
   assert.equal(await editor.inputValue(), expected);
-  assert.equal(
-    await page.locator(".chip input:checked:not(:disabled)").count(),
-    5,
-  );
+  assert.equal(await page.locator(".dialog .chip .avatar").count(),0);
   await editor.fill("검증");
   await editor.evaluate(async el => {
     const bytes = await (await fetch("/192.png")).blob();
@@ -58,14 +82,15 @@ try {
   assert.ok(await hidden.isChecked());
   assert.equal(await page.locator("textarea").inputValue(), "검증");
   await loaded(".editor .photo img", 2);
-  await page.locator("label.chip").filter({hasText:"MUSE"}).locator("input").uncheck();
+
   await page.getByText("의제 등록", { exact: true }).click();
   await page.getByText("댓글 메일 · 모든 댓글과 답글").waitFor();
   await loaded("button.picture img", 2);
   await editor.fill("@메타");
   await editor.press("Enter");
   assert.equal(await editor.inputValue(), "@광호_MUSE ");
-  await page.getByText("초대 및 댓글 등록").click();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.agora).posts[0].agents.length),5);
+  await page.getByText("댓글 등록",{exact:true}).click();
   await page.getByText("댓글 등록", {exact:true}).waitFor();
   await editor.fill("@");
   await group.waitFor();
