@@ -1135,3 +1135,17 @@ body:has(.dialog.settingsFull) {
   .noticeRow .star { grid-column:4; }
 }
 html:has(.inDialog), body:has(.inDialog) { overflow:hidden; overscroll-behavior:none; }
+.homeFeed { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
+.homeFeed h1 { margin:0; font-size:23px; overflow-wrap:anywhere; }
+.homeBlock { overflow:hidden; }
+.homeBlock > .row,.homeItem,.homeBlock p { padding:16px clamp(13px,3vw,26px); }
+.homeBlock > .row { background:var(--soft); color:var(--purple); }
+.homeBlock h2 { font-size:16px; color:var(--ink); }
+.homeBlock .push { font-size:13px; color:var(--purple); }
+.homeItem { width:100%; justify-content:space-between; text-align:left; border-top:1px solid var(--border); }
+.homeItem:hover { background:var(--bg); }
+.homeItem strong { display:block; color:var(--ink); overflow-wrap:anywhere; font-size:15px; }
+.homeItem:hover strong { color:var(--purple); }
+.homeItem small { display:block; margin-top:5px; font-size:12px; }
+.homeItem svg,.homeBlock > .row svg { width:17px; }
+.homeBlock p { color:var(--sub); }

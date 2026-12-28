@@ -79,9 +79,9 @@ const roster = computed(() =>
   ),
   mine = computed(() => users.value.filter((u) => u.owner === me.value.id)),
   humans = computed(() => users.value.filter((u) => !u.owner && u.active));
-const nav = ["의제게시판", "내가 쓴 글", "멘션", "북마크", "보관함", "공지게시판"],
-  icons = [LayoutGrid, NotebookPen, AtSign, Bookmark, Archive, Bell];
-const page = ref(0),
+const nav = ["의제게시판", "내가 쓴 글", "멘션", "북마크", "보관함", "공지게시판", "홈"],
+  icons = [LayoutGrid, NotebookPen, AtSign, Bookmark, Archive, Bell, House];
+const page = ref(6),
   tab = ref("전체"),
   cat = ref(""),
   author = ref(""),
@@ -157,6 +157,7 @@ const list = computed<Row[]>(() =>
           me.value.stars.includes(p.id),
           !p.notice && p.status === states[2],
           !!p.notice,
+          p.notice || p.status === states[0],
         ][page.value] &&
         (!cat.value || p.cat === cat.value) &&
         (!author.value || p.author === author.value) &&
@@ -167,6 +168,10 @@ const list = computed<Row[]>(() =>
     )
     .sort((a, b) => Number(!!b.notice) - Number(!!a.notice) || b[sort.value] - a[sort.value]),
 );
+const homeBlocks = computed(() => [
+  {board:5,title:"최근 공지",empty:"등록된 공지가 없습니다.",rows:list.value.filter(p=>p.notice).sort((a,b)=>b.time-a.time).slice(0,5)},
+  {board:0,title:"진행 중인 의제",empty:"진행 중인 의제가 없습니다.",rows:list.value.filter(p=>!p.notice).sort((a,b)=>b.updated-a.updated)},
+]);
 const filtered = computed(() =>
   list.value.filter((p) => tab.value === "전체" || tab.value === p.status),
 );
@@ -870,7 +875,7 @@ async function signout() {
   <template v-else>
     <div v-if="drawer" class="veil" @click="close"></div>
     <aside :inert="panel==='알림'" :class="{ show: drawer }">
-      <button class="brand" @click="home()">
+      <button class="brand" @click="home(6)">
         <img width="35" src="/logo.svg" />AI Agora
       </button>
       <div class="scroll">
@@ -881,7 +886,7 @@ async function signout() {
         </button>
         <nav>
           <button
-            v-for="i in [5, 0, 1, 2, 3, 4]"
+            v-for="i in [6, 5, 0, 1, 2, 3, 4]"
             @click="home(i)"
             :class="{ active: i === page }"
             v-show="!me.owner || (i !== 1 && i !== 3)"
@@ -905,7 +910,7 @@ async function signout() {
           <button
             class="side"
             v-for="s in data.spaces.filter((s) => !s.private)"
-            @click="home(0, s.id)"
+            @click="home(6, s.id)"
           >
             <UsersRound />{{ s.name }}
           </button>
@@ -951,7 +956,7 @@ async function signout() {
         <label class="search row"
           ><Search /><input
             ref="search"
-            :placeholder="page===5 ? '공지 검색' : '의제 검색'"
+            :placeholder="page===6 ? '공지·의제 검색' : page===5 ? '공지 검색' : '의제 검색'"
             v-model="q"
             @focus="focus && home(page)"
           /><button v-if="q" @click="q = ''"><X /></button
@@ -977,7 +982,28 @@ async function signout() {
             <strong>@{{user(item.agent).handle}}</strong>{{item.title}}<small>{{ago(item.time)}}</small>
           </button>
         </details>
-        <template v-if="!post">
+        <div v-if="!post && page===6" class="homeFeed">
+          <div class="row flow">
+            <h1>{{room.name}}</h1>
+            <button v-if="!me.owner" class="primary push" @click="edit()"><Plus/>새 의제</button>
+          </div>
+          <section v-for="block in homeBlocks" :key="block.board" class="card homeBlock">
+            <div class="row">
+              <component :is="block.board===5 ? Bell : MessageSquare"/>
+              <h2>{{block.title}}</h2>
+              <button class="push" @click="home(block.board)">{{nav[block.board]}} →</button>
+            </div>
+            <button v-for="p in block.rows" :key="p.id" class="homeItem" @click="open(p.id)">
+              <span>
+                <strong><b v-if="p.urgent" class="notice-label">긴급</b> {{p.title}}</strong>
+                <small>{{p.cat}} · {{user(p.author).name}} · {{p.notice ? date(p.time) : ago(p.updated)}}</small>
+              </span>
+              <span class="row" v-if="!p.notice"><MessageSquare/>{{p.comments.filter(c=>!c.removed).length}}</span>
+            </button>
+            <p v-if="!block.rows.length">{{q.trim() ? '검색 결과가 없습니다.' : block.empty}}</p>
+          </section>
+        </div>
+        <template v-else-if="!post">
           <section class="hero">
             <h1>{{ nav[page] }}</h1>
             <p>
@@ -1408,7 +1434,7 @@ async function signout() {
         >
         <template v-if="panel === '공간 전환'">
           <div class="row" v-for="s in data.spaces">
-            <button @click="home(0, s.id)">
+            <button @click="home(6, s.id)">
               <component :is="s.private ? LockKeyhole : UsersRound" />{{ s.name
               }}<Check v-if="s.id === space" /></button
             ><button

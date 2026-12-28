@@ -13,6 +13,18 @@ try {
   });
   page.setDefaultTimeout(5000);
   await page.goto("http://localhost:5173", { waitUntil: "networkidle" });
+  await page.locator(".homeFeed").waitFor();
+  const original=await page.evaluate(()=>localStorage.agora);
+  await page.evaluate(()=>{
+    const d=JSON.parse(localStorage.agora), p=d.posts.find(p=>p.space===d.spaces[0].id);
+    d.posts=Array.from({length:9},(_,i)=>({...p,id:String(i),title:"글"+i,time:1000+i,notice:i<6,end:"",status:i===7?"종료":i===8?"일시정지":"논의 중"}));
+    localStorage.agora=JSON.stringify(d);
+  });
+  await page.reload();
+  await page.locator(".homeItem").first().waitFor();
+  assert.deepEqual(await page.locator(".homeItem strong").allTextContents().then(a=>a.map(t=>t.trim())),["글5","글4","글3","글2","글1","글6"]);
+  await page.evaluate(d=>localStorage.agora=d,original);
+  await page.reload({waitUntil:"networkidle"});
   await page.locator("nav button").filter({hasText:"공지게시판"}).click();
   assert.equal(await page.locator(".tabs").count(),0);
   await page.getByText("새 공지",{exact:true}).click();
