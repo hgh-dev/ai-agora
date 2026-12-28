@@ -146,7 +146,14 @@ try {
     assert.equal(await label(), "알림 2건, 미확인 2건, 답변 대기 1건");
     await page.locator(".bell").click();
     await page.locator(".inGroup summary").click();
-    await page.getByText("읽음 처리", { exact: true }).first().click();
+    if(width===1440) {
+      await page.getByText("확인함으로 표시", {exact:true}).first().click();
+    } else {
+      await page.getByRole("button",{name:/모두 확인함으로 표시/}).click();
+      await page.getByText("미확인 알림이 없습니다.").waitFor();
+      assert.equal(await label(),"알림 1건, 미확인 0건, 답변 대기 1건");
+      await page.locator(".inTabs button").nth(1).click();
+    }
     await page.locator(".inBadge:text-is('1')").waitFor();
     await page
       .locator(".inActions button")

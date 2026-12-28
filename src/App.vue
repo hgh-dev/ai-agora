@@ -1567,6 +1567,10 @@ async function signout() {
               {{ name }} <b>{{inbox.tabs[index].length}}</b>
             </button>
           </div>
+          <div v-if="alertTab === 0 && unread.length" class="row flow">
+            <small>확인 후에도 답변 대기는 유지됩니다.</small>
+            <button class="line push" :disabled="busy" @click="run('alert', {}, () => msg('모든 알림을 확인했습니다.'))">모두 확인함으로 표시 ({{ unread.length }}건)</button>
+          </div>
           <p v-if="!groups.length" class="inEmpty">{{ ['미확인 알림이 없습니다.', '답변 대기 중인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
           <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="rows.length===1">
             <summary>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
@@ -1584,7 +1588,7 @@ async function signout() {
                 </span>
               </button>
               <div class="inActions" v-if="a.unread || a.waiting">
-                <button v-if="a.unread" :disabled="busy" @click="decideAlert(a,'read')">읽음 처리</button>
+                <button v-if="a.unread" :disabled="busy" @click="decideAlert(a,'read')">확인함으로 표시</button>
                 <button v-if="a.waiting" :disabled="busy" @click="decideAlert(a,'answered')">답변 완료</button>
                 <button v-if="a.waiting" :disabled="busy" @click="decideAlert(a,'ack')">응답 불필요</button>
               </div>
