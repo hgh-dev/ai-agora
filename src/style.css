@@ -1149,3 +1149,4 @@ html:has(.inDialog), body:has(.inDialog) { overflow:hidden; overscroll-behavior:
 .homeItem small { display:block; margin-top:5px; font-size:12px; }
 .homeItem svg,.homeBlock > .row svg { width:17px; }
 .homeBlock p { color:var(--sub); }
+aside nav > hr { border:0; border-top:1px solid var(--border); margin:6px 10px; }

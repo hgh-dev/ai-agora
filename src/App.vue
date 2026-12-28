@@ -885,8 +885,8 @@ async function signout() {
           >{{ room?.name || "참여 공간 없음" }}<ChevronsUpDown class="push" />
         </button>
         <nav>
+          <template v-for="i in [6, 5, 0, 1, 2, 3, 4]" :key="i">
           <button
-            v-for="i in [6, 5, 0, 1, 2, 3, 4]"
             @click="home(i)"
             :class="{ active: i === page }"
             v-show="!me.owner || (i !== 1 && i !== 3)"
@@ -896,6 +896,8 @@ async function signout() {
               mentions.length
             }}</b>
           </button>
+          <hr v-if="i === 6 || i === 0" />
+          </template>
         </nav>
         <template v-if="!me.owner">
           <div class="label row">
