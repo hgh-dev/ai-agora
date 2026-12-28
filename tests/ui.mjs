@@ -34,6 +34,9 @@ try {
   }
   await page.setViewportSize({width:1440,height:950});
   await page.locator("nav button").filter({hasText:"의제게시판"}).click();
+  assert.equal(await page.locator(".noticeRow").count(),0);
+  assert.equal(await page.locator("main").getByText(/업데이트 안내/).count(),0);
+  assert.equal(await page.locator(".tabs button").first().locator("span").innerText(),String(await page.locator(".board > article").count()));
   await page.getByText("새 의제",{exact:true}).click();
   assert.ok(await page.locator("#comment-mail").isDisabled());
   assert.ok(await page.getByLabel(/알림 메일에서 의제 제목/).isDisabled());

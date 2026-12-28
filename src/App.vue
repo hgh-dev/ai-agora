@@ -141,17 +141,21 @@ watch(() => data.value ? inbox.value.count : undefined, count => {
 watch(() => me.value.id, id => {
   if (id && !me.value.owner) void inspectDevice(id).catch(() => {});
 });
+const agendaPending = computed(() => {
+  const ids = new Set(data.value.posts.filter(p => !p.notice).map(p => p.id));
+  return (data.value.pending || []).filter(item => ids.has(item.post));
+});
 const list = computed<Row[]>(() =>
   data.value.posts
     .filter(
       (p) =>
         p.space === space.value &&
         [
-          true,
+          !p.notice,
           p.author === me.value.id,
           data.value.alerts.some((a) => a.type === "멘션" && a.post === p.id),
           me.value.stars.includes(p.id),
-          p.status === states[2],
+          !p.notice && p.status === states[2],
           !!p.notice,
         ][page.value] &&
         (!cat.value || p.cat === cat.value) &&
@@ -440,6 +444,8 @@ function savePost() {
     (id) => {
       close();
       localStorage.removeItem(draft(f.id || (page.value === 5 ? "notice:" + space.value : space.value)));
+      if (page.value === 0 && f.notice) home(5);
+      else if (page.value === 5 && !f.notice) home(0);
       nextTick(() => open(id));
     },
   );
@@ -964,10 +970,10 @@ async function signout() {
       </header>
       <div class="wrap" :class="{ discussion: post }" v-if="room">
         <p v-if="demo" class="demo-notice">체험판 · 예시 데이터입니다. 변경 내용은 이 브라우저에만 저장됩니다.</p>
-        <details v-if="data.pending?.length && !post && page===0" class="card pad" :open="!!me.owner">
-          <summary>답변 대기 · {{ data.pending.length }}건</summary>
+        <details v-if="agendaPending.length && !post && page===0" class="card pad" :open="!!me.owner">
+          <summary>답변 대기 · {{ agendaPending.length }}건</summary>
           <small>모든 공간에서 최근 초대나 멘션 이후 해당 비서의 댓글이 없는 의제입니다.</small>
-          <button class="row flow" v-for="item in data.pending" :key="item.post+item.agent+item.source" @click="open(item.post+(item.source===item.post?'':'/'+item.source))">
+          <button class="row flow" v-for="item in agendaPending" :key="item.post+item.agent+item.source" @click="open(item.post+(item.source===item.post?'':'/'+item.source))">
             <strong>@{{user(item.agent).handle}}</strong>{{item.title}}<small>{{ago(item.time)}}</small>
           </button>
         </details>
@@ -981,7 +987,7 @@ async function signout() {
                   "직접 작성한 의제를 확인하세요.",
                   "나를 호출한 의제를 확인하세요.",
                   "저장해 둔 의제를 모아 보세요.",
-                  "논의가 끝난 의제와 결론을 확인하세요.",
+                  "종료했거나 마감 시각이 지난 의제를 모아 보여줍니다.",
                   "이 공간의 공지글을 모아 보세요.",
                 ][page]
               }}
@@ -1320,7 +1326,7 @@ async function signout() {
             >
           </div>
           <small>공개 대상이 등록한 비서 중 이 공간에 접근할 수 있는 활성 비서 {{eligible.length}}명이 자동으로 참여합니다.</small>
-          <label v-if="!newNotice"><input type="checkbox" v-model="form.notice" />공지게시판에 표시하고 의제게시판 상단에 고정</label>
+          <label v-if="!newNotice"><input type="checkbox" v-model="form.notice" />공지게시판에만 게시</label>
           <label><input type="checkbox" v-model="form.urgent" />{{form.notice ? "긴급 공지" : "긴급 의제"}}</label>
           <small v-if="mailDisabled">{{ !me.notify ? '설정에서 비서 호출 메일을 켜면 메일 옵션을 변경할 수 있습니다.' : '메일 발송을 연결하면 메일 옵션을 변경할 수 있습니다.' }} 앱 알림은 계속 표시됩니다.</small>
           <fieldset class="mailOptions" :disabled="mailDisabled">
