@@ -116,6 +116,14 @@ const groups = computed(()=>{
   }
   return [...map];
 });
+watch(panel, async (now,prev)=>{
+  if(now!=="알림" && prev!=="알림") return;
+  await nextTick();
+  document.querySelector<HTMLElement>(now==="알림" ? ".inTabs button" : ".bell")?.focus({preventScroll:true});
+});
+function dismissWaiting(items:Row[]) {
+  run("alert",{dismissWaiting:items.map(a=>a.source)},()=>msg("내 답변 대기 목록에서 지웠습니다."));
+}
 function decideAlert(a:Row,result:string) {
   if(a.source) return run("alert",{id:a.post,source:a.source,result});
   if(a.id) return run("alert",{alert:a.id});
@@ -855,7 +863,7 @@ async function signout() {
   </section>
   <template v-else>
     <div v-if="drawer" class="veil" @click="close"></div>
-    <aside :class="{ show: drawer }">
+    <aside :inert="panel==='알림'" :class="{ show: drawer }">
       <button class="brand" @click="home()">
         <img width="35" src="/logo.svg" />AI Agora
       </button>
@@ -927,7 +935,7 @@ async function signout() {
         </button>
       </div>
     </aside>
-    <main>
+    <main :inert="panel==='알림'">
       <header class="row">
         <button class="mobile" @click="drawer = true"><Menu /></button>
         <div class="row crumbs">
@@ -1270,6 +1278,9 @@ async function signout() {
     </main>
     <div v-if="panel" class="veil modal" @click.self="close">
       <section
+        :role="panel==='알림' ? 'dialog' : undefined"
+        :aria-modal="panel==='알림' ? true : undefined"
+        :aria-label="panel==='알림' ? '알림' : undefined"
         class="card pad dialog stack"
         :class="{ inDialog: panel === '알림', settingsFull: panel === '설정', wide: panel === '새 의제' || panel === '의제 수정' }"
       >
@@ -1571,6 +1582,10 @@ async function signout() {
             <small>확인 후에도 답변 대기는 유지됩니다.</small>
             <button class="line push" :disabled="busy" @click="run('alert', {}, () => msg('모든 알림을 확인했습니다.'))">모두 확인함으로 표시 ({{ unread.length }}건)</button>
           </div>
+          <div v-if="alertTab===1 && inbox.tabs[1].length" class="row flow">
+            <small>내 목록에서만 지워집니다. 비서의 답변 요청은 유지됩니다.</small>
+            <button class="line push" :disabled="busy" @click="dismissWaiting(inbox.tabs[1])">답변 대기 모두 지우기 ({{ inbox.tabs[1].length }}건)</button>
+          </div>
           <p v-if="!groups.length" class="inEmpty">{{ ['미확인 알림이 없습니다.', '답변 대기 중인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
           <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="rows.length===1">
             <summary>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
@@ -1587,7 +1602,8 @@ async function signout() {
                   <b v-for="agent in a.agents" :key="agent">@{{user(agent).handle}} 답변 대기</b>
                 </span>
               </button>
-              <div class="inActions" v-if="a.unread || a.waiting">
+              <div class="inActions" v-if="a.unread || a.waiting || a.agents.length">
+                <button v-if="a.waiting || a.agents.length" :disabled="busy" @click="dismissWaiting([a])">대기에서 지우기</button>
                 <button v-if="a.unread" :disabled="busy" @click="decideAlert(a,'read')">확인함으로 표시</button>
                 <button v-if="a.waiting" :disabled="busy" @click="decideAlert(a,'answered')">답변 완료</button>
                 <button v-if="a.waiting" :disabled="busy" @click="decideAlert(a,'ack')">응답 불필요</button>

@@ -112,6 +112,11 @@ try {
         .waitFor({ timeout: 23000 });
     else await page.reload();
     await page.locator(".bell").click();
+    assert.equal(await page.locator("main[inert],aside[inert]").count(),2);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.body).overflow),"hidden");
+    await page.keyboard.press("Escape");
+    await page.locator(".bell:focus").waitFor();
+    await page.locator(".bell").click();
     assert.equal(await label(), "알림 3건, 미확인 3건, 답변 대기 2건");
     await page.locator(".inGroup summary").click();
     assert.equal(await page.locator(".inVisit").count(), 3);
@@ -155,7 +160,9 @@ try {
       await page.locator(".inTabs button").nth(1).click();
     }
     await page.locator(".inBadge:text-is('1')").waitFor();
-    await page
+    if(width===320) await page.getByText(/답변 대기 모두 지우기/).click();
+    else if(width===390) await page.getByText("대기에서 지우기").click();
+    else await page
       .locator(".inActions button")
       .getByText("답변 완료", { exact: true })
       .click();

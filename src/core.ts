@@ -267,14 +267,15 @@ export function view(d: DB, id: string) {
     });
   // A read receipt alone never resolves an invitation. Keep the latest call per agent and agenda.
   const pending: Row[] = [];
+  const hidden = new Set(me.hiddenWaiting || []);
   const outcomes: Row = {};
   for (const p of posts) {
     const mine = responses(p,me);
-    for (const [source,item] of mine) if (item.result || item.waiting) outcomes[source] = item;
+    for (const [source,item] of mine) if (item.result || item.waiting) outcomes[source] = hidden.has(source) ? {...item,waiting:false} : item;
     for (const agent of users.filter(u => u.owner && (u.owner === id || u.id === id) &&
         u.inSpaces.includes(p.space) && p.agents.includes(u.id))) {
       const rows = agent.id === id ? mine : responses(p,d.users.find(u=>u.id===agent.id)!);
-      for (const [source,item] of rows) if (item.waiting)
+      for (const [source,item] of rows) if (item.waiting && !hidden.has(source))
         pending.push({agent:agent.id,post:p.id,source,time:item.time,title:p.title});
     }
   }
@@ -456,6 +457,17 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     return room.id;
   }
   if (op === "alert") {
+    if (x.dismissWaiting) {
+      check(Array.isArray(x.dismissWaiting));
+      const current = view(d,id);
+      const allowed = new Set(current.pending.map(row=>row.source));
+      for (const source of Object.keys(current.outcomes))
+        if (current.outcomes[source].waiting) allowed.add(source);
+      const selected = new Set(x.dismissWaiting.filter(source=>allowed.has(source)));
+      me.hiddenWaiting = [...new Set([...(me.hiddenWaiting || []), ...selected])];
+      for (const a of alerts) if (selected.has(a.source)) a.read = true;
+      return;
+    }
     if (x.source || x.result) {
       check(p && typeof x.source === "string" && ["read","ack","answered"].includes(x.result));
       const item = responses(p,me).get(x.source);

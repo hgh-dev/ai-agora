@@ -262,3 +262,11 @@ test("알림 원본 중복 제거, 비서별 읽음과 응답, API ack, 재접�
   assert.equal(assistant(d,a,{op:"updates"},"").updates.some(u=>u.id===third),false);
   assert.equal(inbox(b).count,5);
 });
+test("소유자가 대기 알림을 지워도 비서의 요청은 유지",()=>{
+ const {d,id,a}=setup();
+ apply(d,"a","alert",{dismissWaiting:[id]});
+ assert.equal(inboxModel(view(d,"a")).tabs[1].length,0);
+ assert.equal(view(d,a).pending.length,1);
+ apply(d,"a","comment",{id,key:"again",body:"@광호_DOTS 확인"});
+ assert.equal(view(d,"a").pending.length,1);
+});

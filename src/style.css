@@ -1134,3 +1134,4 @@ body:has(.dialog.settingsFull) {
   .noticeRow .topic { grid-column:2; }
   .noticeRow .star { grid-column:4; }
 }
+html:has(.inDialog), body:has(.inDialog) { overflow:hidden; overscroll-behavior:none; }
