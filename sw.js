@@ -9,6 +9,7 @@ self.addEventListener("push", event => {
     const tasks = [self.registration.showNotification("AI Agora", {
       body: "읽지 않은 알림이 " + count + "개 있습니다.",
       icon: new URL("192.png", self.registration.scope).href,
+      badge: new URL("notification.png", self.registration.scope).href,
       tag: "agora-unread",
     })];
     if (self.navigator.setAppBadge) tasks.push(self.navigator.setAppBadge(count));

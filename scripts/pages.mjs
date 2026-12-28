@@ -15,6 +15,7 @@ for (const file of [
   "version.json",
   "sw.js",
   "192.png",
+  "notification.png",
   "512.png",
   "logo.svg",
   "agora.svg",
