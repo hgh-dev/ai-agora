@@ -211,7 +211,7 @@ export function view(d: DB, id: string) {
   const { me, spaces, roster, posts, alerts } = scope(d, id);
   const {members,messages} = personalChat(d,me);
   const chat = members.includes(id) ? {
-    members, rows: messages.filter(m=>m.to.includes(id)).map(m=>({
+    canReset:!me.owner, members, rows: messages.filter(m=>m.to.includes(id)).map(m=>({
       photoUntil:m.photoUntil, id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
       unread:!m.read.includes(id),
       remaining:m.to.filter(i=>members.includes(i) && !m.read.includes(i)).length
@@ -341,6 +341,12 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     now = Date.now();
   const p = posts.find((p) => p.id === x.id),
     s = spaces.find((s) => s.id === (p?.space || x.space));
+  if(op==="chatReset"){
+    check(!me.owner && x.confirm===true);
+    check(x.last===me.chat?.at(-1)?.id && x.count===me.chat?.length,"대화가 변경되었습니다. 다시 확인하세요.");
+    me.chat=[];
+    return;
+  }
   if (op === "chatSend" || op === "chatRead" || op === "chatDelete") {
     const {owner,members,messages}=personalChat(d,me);
     check(members.includes(id));

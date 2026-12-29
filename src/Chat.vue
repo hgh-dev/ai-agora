@@ -2,11 +2,11 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Reply, X, ArrowUp, ArrowDown, MessagesSquare } from "lucide-vue-next";
 import ChatPhoto from "./ChatPhoto.vue";
-import { ImagePlus } from "lucide-vue-next";
+import { Copy, Trash2, EllipsisVertical, ImagePlus } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 import type { Row } from "./core";
 const p = defineProps<{
-  chat: { members: string[]; rows: Row[] };
+  chat: { canReset?: boolean; members: string[]; rows: Row[] };
   me: string;
   user: (id: string) => Row;
   blocked: boolean;
@@ -81,15 +81,45 @@ let hold = 0,
 function stopHold() {
   clearTimeout(hold);
 }
+const mode = ref("menu"),
+  copyError = ref(false);
+const snapshot = ref({ last: "", count: 0 });
+function options() {
+  selected.value = undefined;
+  mode.value = "room";
+  removal.value?.showModal();
+}
+function confirmReset() {
+  snapshot.value = { last: p.chat.rows.at(-1)?.id, count: p.chat.rows.length };
+  mode.value = "reset";
+}
+function resetRoom() {
+  if (!p.blocked)
+    p.run("chatReset", { ...snapshot.value, confirm: true }, () => {
+      removal.value?.close();
+      bottom();
+    });
+}
+async function copyText() {
+  if (!selected.value?.body) return;
+  try {
+    await navigator.clipboard.writeText(selected.value.body);
+    removal.value?.close();
+  } catch {
+    copyError.value = true;
+  }
+}
 function ask(m: Row) {
   stopHold();
-  if (m.author !== p.me || p.blocked || removal.value?.open) return;
+  if (removal.value?.open) return;
+  mode.value = "menu";
+  copyError.value = false;
   selected.value = m;
   removal.value?.showModal();
 }
 function press(e: PointerEvent, m: Row) {
   stopHold();
-  if (e.button !== 0 || m.author !== p.me || !e.isPrimary) return;
+  if (e.button !== 0 || !e.isPrimary) return;
   startX = e.clientX;
   startY = e.clientY;
   hold = window.setTimeout(() => ask(m), 550);
@@ -221,6 +251,9 @@ watch(
       <div class="faces">
         <Avatar v-for="id in chat.members" :key="id" :u="user(id)" />
       </div>
+      <button v-if="chat.canReset" aria-label="단톡방 메뉴" @click="options">
+        <EllipsisVertical />
+      </button>
     </div>
     <div
       class="log"
@@ -256,14 +289,7 @@ watch(
               @pointerup="stopHold"
               @pointerleave="stopHold"
               @pointercancel="stopHold"
-              @contextmenu="
-                (e) => {
-                  if (m.author === me) {
-                    e.preventDefault();
-                    ask(m);
-                  }
-                }
-              "
+              @contextmenu.prevent="ask(m)"
               @click.capture="
                 (e) => {
                   if (removal?.open) {
@@ -272,7 +298,8 @@ watch(
                   }
                 }
               "
-              :tabindex="m.author === me ? 0 : undefined"
+              tabindex="0"
+              @keydown.enter.self="ask(m)"
               @keydown.delete.self="ask(m)"
             >
               <button
@@ -389,29 +416,60 @@ watch(
     <dialog
       class="removeBox"
       ref="removal"
-      aria-label="메시지 삭제"
+      aria-label="단톡방 작업"
       @close="selected = undefined"
     >
-      <strong>메시지를 삭제할까요?</strong>
-      <p>
-        모든 참여자의 대화에서 사라집니다.
-        <span v-if="selected?.photoUntil"
-          >첨부 사진도 서버에서 삭제됩니다. </span
-        >삭제 후에는 복구할 수 없습니다.
-      </p>
-      <button autofocus @click="removal?.close()">취소</button>
-      <button :disabled="blocked" @click="removeMessage">삭제</button>
+      <div v-if="mode === 'room'" class="actions">
+        <button @click="removal?.close()">취소</button>
+        <button :disabled="!chat.rows.length" @click="confirmReset">
+          <Trash2 />단톡방 초기화
+        </button>
+      </div>
+      <template v-else-if="mode === 'reset'">
+        <strong>단톡방을 초기화할까요?</strong>
+        <p>
+          모든 참여자의 메시지 {{ snapshot.count }}개와 첨부 사진을 서버에서
+          삭제합니다. 복구할 수 없습니다.
+        </p>
+        <button autofocus @click="removal?.close()">취소</button>
+        <button :disabled="blocked" @click="resetRoom">전체 삭제</button>
+      </template>
+      <div v-else-if="mode === 'menu'" class="actions">
+        <button :disabled="!selected?.body" @click="copyText">
+          <Copy />내용 복사
+        </button>
+        <p v-if="copyError">복사 권한을 확인하세요.</p>
+        <button
+          v-if="selected?.author === me"
+          class="danger"
+          @click="mode = 'delete'"
+        >
+          <Trash2 />삭제
+        </button>
+        <button @click="removal?.close()">취소</button>
+      </div>
+      <template v-else>
+        <strong>메시지를 삭제할까요?</strong>
+        <p>
+          모든 참여자의 대화에서 사라집니다.
+          <span v-if="selected?.photoUntil"
+            >첨부 사진도 서버에서 삭제됩니다. </span
+          >삭제 후에는 복구할 수 없습니다.
+        </p>
+        <button autofocus @click="removal?.close()">취소</button>
+        <button :disabled="blocked" @click="removeMessage">삭제</button>
+      </template>
     </dialog>
   </section>
 </template>
 <style scoped>
-.mine .bubble {
+.bubble {
   -webkit-touch-callout: none;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
 }
-.mine .bubble :deep(img) {
+.bubble :deep(img) {
   -webkit-user-drag: none;
 }
 .removeBox {
@@ -435,7 +493,14 @@ watch(
   padding: 12px;
   justify-content: center;
 }
-.removeBox button:last-child {
+.removeBox .actions button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.removeBox .danger,
+.removeBox > button:last-child,
+.removeBox .actions button:has(svg.lucide-trash-2) {
   color: #dc3545;
   font-weight: 700;
 }
