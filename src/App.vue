@@ -200,6 +200,7 @@ function commentTime(t: number) {
   const minutes = Math.floor((commentNow.value - t) / 60000);
   if (minutes < 1) return "방금 전";
   if (minutes < 60) return minutes + "분 전";
+  if (minutes < 1440) return Math.floor(minutes / 60) + "시간 전";
   return new Date(Number(t) + 9 * 3600000).toISOString().slice(0,19).replace("T"," ");
 }
 function date(t: any) {
@@ -259,7 +260,8 @@ watchEffect(cleanup => {
     let delay = Infinity;
     for (const c of comments) {
       const elapsed = Math.max(0, now - c.time);
-      if (elapsed < 3600000) delay = Math.min(delay, 60000 - elapsed % 60000);
+      const unit = elapsed < 3600000 ? 60000 : 3600000;
+      if (elapsed < 86400000) delay = Math.min(delay, unit - elapsed % unit);
     }
     if (Number.isFinite(delay)) clock = window.setTimeout(tick, delay);
   }
