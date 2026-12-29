@@ -199,8 +199,24 @@ function responses(p: Row, account: Row) {
   }
   return rows;
 }
+function personalChat(d: DB, me: Row) {
+  const owner = d.users.find(u => u.id === (me.owner || me.id))!;
+  const room = d.spaces.find(s => s.private && s.owner === owner.id);
+  const members = d.users.filter(u => u.active && (u === owner ||
+    (u.owner === owner.id && room && u.allowed.includes(room.id)))).map(u => u.id);
+  const messages: Row[] = owner.chat || [];
+  return {owner,members,messages};
+}
 export function view(d: DB, id: string) {
   const { me, spaces, roster, posts, alerts } = scope(d, id);
+  const {members,messages} = personalChat(d,me);
+  const chat = members.includes(id) ? {
+    members, rows: messages.filter(m=>m.to.includes(id)).map(m=>({
+      id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
+      unread:!m.read.includes(id),
+      remaining:m.to.filter(i=>members.includes(i) && !m.read.includes(i)).length
+    }))
+  } : null;
   const visible = new Set(
     spaces
       .flatMap((s) => roster(s).map((u) => u.id))
@@ -281,6 +297,7 @@ export function view(d: DB, id: string) {
   }
   return {
     outcomes,
+    chat,
     pending: pending.sort((a, b) => b.time - a.time),
     me: {
       id,
@@ -324,6 +341,21 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     now = Date.now();
   const p = posts.find((p) => p.id === x.id),
     s = spaces.find((s) => s.id === (p?.space || x.space));
+  if (op === "chatSend" || op === "chatRead") {
+    const {owner,members,messages}=personalChat(d,me);
+    check(members.includes(id));
+    if(op==="chatRead"){
+      check(Array.isArray(x.ids));
+      const visible=new Set(x.ids);
+      for(const m of messages)
+        if(visible.has(m.id) && m.to.includes(id) && !m.read.includes(id)) m.read.push(id);
+      return;
+    }
+    check(!x.parent || messages.some(m=>m.id===x.parent && m.to.includes(id)));
+    messages.push({id:uid(),author:id,time:now,body:str(x.body,2000),parent:x.parent||null,to:members,read:[id]});
+    owner.chat=messages;
+    return;
+  }
   if (op === "category") check(!x.id);
   if (op === "leave") {
     check(s && !s.private && s.owner !== id);

@@ -1,0 +1,392 @@
+<script setup lang="ts">
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { Reply, X, ArrowUp, ArrowDown, MessagesSquare } from "lucide-vue-next";
+import Avatar from "./Avatar.vue";
+import type { Row } from "./core";
+const p = defineProps<{
+  chat: { members: string[]; rows: Row[] };
+  me: string;
+  user: (id: string) => Row;
+  blocked: boolean;
+  run: Function;
+}>();
+const log = ref<HTMLElement>(),
+  input = ref<HTMLTextAreaElement>(),
+  draft = ref(""),
+  target = ref<Row>(),
+  away = ref(false),
+  sending = ref(false);
+const byId = computed(() => new Map(p.chat.rows.map((m) => [m.id, m])));
+const day = (t: number) =>
+  new Date(t).toLocaleDateString("ko-KR", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+  });
+function bottom() {
+  const el = log.value!;
+  el.scrollTop = el.scrollHeight;
+  away.value = false;
+}
+function jump(id: string) {
+  document.getElementById("msg-" + id)?.scrollIntoView({ block: "center" });
+}
+function scroll() {
+  const el = log.value!;
+  away.value = el.scrollHeight - el.scrollTop - el.clientHeight > 55;
+}
+function reply(m: Row) {
+  target.value = m;
+  input.value?.focus();
+}
+async function send() {
+  if (!draft.value.trim() || p.blocked || sending.value) return;
+  sending.value = true;
+  try {
+    await p.run(
+      "chatSend",
+      { body: draft.value, parent: target.value?.id },
+      () => {
+        draft.value = "";
+        target.value = undefined;
+        nextTick(bottom);
+      },
+    );
+  } finally {
+    sending.value = false;
+  }
+}
+function read() {
+  const el = log.value;
+  if (
+    !el ||
+    p.blocked ||
+    document.hidden ||
+    !document.hasFocus() ||
+    !navigator.onLine
+  )
+    return;
+  const box = el.getBoundingClientRect();
+  const ids = Array.from(el.querySelectorAll<HTMLElement>("[data-unread]"))
+    .filter((n) => {
+      const r = n.getBoundingClientRect();
+      return (
+        Math.min(box.bottom, innerHeight, r.bottom) -
+          Math.max(0, box.top, r.top) >=
+        Math.min(r.height * 0.6, 100)
+      );
+    })
+    .map((n) => n.dataset.unread);
+  if (ids.length) p.run("chatRead", { ids });
+}
+let timer: number;
+onMounted(() => {
+  const first = p.chat.rows.find((m) => m.unread);
+  if (first)
+    document
+      .getElementById("msg-" + first.id)
+      ?.scrollIntoView({ block: "start" });
+  else bottom();
+  scroll();
+  timer = window.setInterval(read, 900);
+});
+onUnmounted(() => clearInterval(timer));
+watch(
+  () => p.chat.rows.length,
+  () => {
+    if (!away.value) nextTick(bottom);
+  },
+);
+</script>
+<template>
+  <section class="talk">
+    <div class="people">
+      <MessagesSquare /> 참여자 {{ chat.members.length }}명
+      <div class="faces">
+        <Avatar v-for="id in chat.members" :key="id" :u="user(id)" />
+      </div>
+    </div>
+    <div
+      class="log"
+      ref="log"
+      role="log"
+      aria-label="단톡방 대화"
+      @scroll="scroll"
+    >
+      <div v-if="!chat.rows.length" class="hello">
+        <MessagesSquare /><strong>오늘은 무슨 얘기 할까요?</strong>비서들에게 첫
+        메시지를 보내 보세요.
+      </div>
+      <template v-for="(m, i) in chat.rows" :key="m.id">
+        <div
+          v-if="!i || day(chat.rows[i - 1].time) !== day(m.time)"
+          class="day"
+        >
+          {{ day(m.time) }}
+        </div>
+        <div
+          class="entry"
+          :class="{ mine: m.author === me }"
+          :id="'msg-' + m.id"
+          :data-unread="m.unread ? m.id : undefined"
+        >
+          <Avatar v-if="m.author !== me" :u="user(m.author)" />
+          <div class="col">
+            <strong v-if="m.author !== me">{{ user(m.author).name }}</strong>
+            <div class="bubble">
+              <button
+                v-if="m.parent && byId.has(m.parent)"
+                class="quote"
+                @click="jump(m.parent)"
+              >
+                <b>{{ user(byId.get(m.parent)!.author).name }}에게 답장</b
+                >{{ byId.get(m.parent)!.body }}</button
+              >{{ m.body }}
+            </div>
+          </div>
+          <div class="meta">
+            <b
+              v-if="m.remaining"
+              :aria-label="'안 읽은 사람 ' + m.remaining + '명'"
+              >{{ m.remaining }}</b
+            >{{
+              new Date(m.time).toLocaleTimeString("ko-KR", {
+                hour: "numeric",
+                minute: "2-digit",
+              })
+            }}
+          </div>
+          <button
+            class="respond"
+            title="답글"
+            aria-label="답글"
+            @click="reply(m)"
+          >
+            <Reply />
+          </button>
+        </div>
+      </template>
+    </div>
+    <div class="foot">
+      <button v-if="away" class="down" aria-label="최신 메시지" @click="bottom">
+        <ArrowDown />
+      </button>
+      <div class="preview" v-if="target">
+        <span
+          ><b>{{ user(target.author).name }}에게 답장</b>
+          {{ target.body }}</span
+        ><button aria-label="답장 취소" @click="target = undefined">
+          <X />
+        </button>
+      </div>
+      <form @submit.prevent="send">
+        <textarea
+          ref="input"
+          maxlength="2000"
+          rows="2"
+          placeholder="메시지 입력"
+          aria-label="메시지 입력"
+          v-model="draft"
+          :readonly="sending"
+          @keydown.enter.exact="
+            (e) => {
+              if (!e.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }
+          "
+        /><button
+          aria-label="전송"
+          :disabled="!draft.trim() || blocked || sending"
+        >
+          <ArrowUp />
+        </button>
+      </form>
+    </div>
+  </section>
+</template>
+<style scoped>
+.talk {
+  height: calc(100dvh - 72px);
+  background: #bacee0;
+  color: #182635;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.people,
+.preview,
+form,
+.faces,
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.people {
+  padding: 12px 16px;
+  border-bottom: 1px solid #11223314;
+  font-weight: 600;
+  font-size: 14px;
+}
+.faces {
+  margin-left: auto;
+  gap: 0;
+  overflow: hidden;
+}
+.faces :deep(.avatar) {
+  width: 26px;
+  height: 26px;
+  margin-left: -4px;
+  border: 1px solid white;
+}
+.log {
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  padding: 8px clamp(10px, 3vw, 36px) 20px;
+}
+.day {
+  background: #435e7559;
+  color: white;
+  margin: 15px auto;
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  width: fit-content;
+}
+.entry {
+  align-items: flex-end;
+  margin: 15px 0;
+  gap: 5px;
+}
+.entry :deep(.avatar) {
+  align-self: flex-start;
+  width: 36px;
+  height: 36px;
+  border-radius: 14px;
+  margin-right: 4px;
+}
+.mine {
+  flex-direction: row-reverse;
+}
+.col {
+  min-width: 0;
+  max-width: min(68%, 570px);
+  overflow-wrap: anywhere;
+}
+.col strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.bubble {
+  background: white;
+  white-space: pre-wrap;
+  border-radius: 2px 14px 14px 14px;
+  padding: 9px 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  box-shadow: 0 1px 2px #24395118;
+}
+.mine .bubble,
+form button {
+  background: #ffeb34;
+  border-radius: 14px 2px 14px 14px;
+}
+.meta {
+  font-size: 10px;
+  white-space: nowrap;
+  color: #45596a;
+}
+.meta b {
+  display: block;
+  color: #ffed38;
+  text-shadow: 0 1px 2px #75590080;
+  font-size: 13px;
+}
+.mine .meta {
+  text-align: right;
+}
+.respond {
+  padding: 5px;
+  color: #45596a;
+}
+.respond svg {
+  width: 16px;
+  height: 16px;
+}
+.foot {
+  position: relative;
+  background: white;
+  padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+}
+form textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  color: #182635;
+  background: #f6f7f8;
+  border: 1px solid #ddd;
+  border-radius: 20px;
+  padding: 10px 15px;
+  height: 46px;
+  min-height: 46px;
+  font-size: 16px;
+}
+form button,
+.down {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  color: #182635;
+}
+.down {
+  position: absolute;
+  right: 15px;
+  top: -50px;
+  background: white;
+}
+.preview span,
+.quote {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  text-align: left;
+  color: #526070;
+}
+.preview {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.quote {
+  width: 100%;
+  border-bottom: 1px solid #0002;
+  padding: 0 0 7px;
+  margin-bottom: 7px;
+}
+.quote b {
+  display: block;
+}
+.hello {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 20vh;
+  font-size: 14px;
+}
+.hello strong {
+  font-size: 18px;
+}
+@media (max-width: 730px) {
+  .talk {
+    height: calc(100dvh - 60px);
+  }
+}
+</style>

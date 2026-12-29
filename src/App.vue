@@ -57,6 +57,7 @@ import { deadline, presets, mailModes, modes, states, uid, type Row } from "./co
 import { badge, supported, subscribed, changing, inspectDevice, disableDevice, toggleDevice } from "./badge";
 import ScrollButtons from "./ScrollButtons.vue";
 import { assistantGuide } from "./assistantGuide";
+import Chat from "./Chat.vue";
 import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
 import Editor from "./Editor.vue";
@@ -79,8 +80,8 @@ const roster = computed(() =>
   ),
   mine = computed(() => users.value.filter((u) => u.owner === me.value.id)),
   humans = computed(() => users.value.filter((u) => !u.owner && u.active));
-const nav = ["의제게시판", "내가 쓴 글", "멘션", "북마크", "보관함", "공지게시판", "홈"],
-  icons = [LayoutGrid, NotebookPen, AtSign, Bookmark, Archive, Bell, House];
+const nav = ["의제게시판", "내가 쓴 글", "멘션", "북마크", "보관함", "공지게시판", "홈", "단톡방"],
+  icons = [LayoutGrid, NotebookPen, AtSign, Bookmark, Archive, Bell, House, MessageSquare];
 const page = ref(6),
   tab = ref("전체"),
   cat = ref(""),
@@ -106,7 +107,12 @@ const page = ref(6),
   handle = ref(""),
   search = ref<HTMLInputElement>(),
   readAt = ref(0);
-const inbox = computed(()=>inboxModel(data.value)), alertTab = ref(0);
+const chatCount=computed<number>(()=>data.value?.chat?.rows.filter(m=>m.unread).length||0)
+const inbox = computed(()=>{
+  const base=inboxModel(data.value), n=chatCount.value
+  if(!n)return base
+  return {...base,count:base.count+n,label:'알림 '+(base.count+n)+'건, 미확인 '+(base.tabs[0].length+n)+'건, 답변 대기 '+base.tabs[1].length+'건, 단톡방 '+n+'건'}
+}), alertTab = ref(0);
 const groups = computed(()=>{
   const map = new Map<string,Row[]>();
   for(const item of inbox.value.tabs[alertTab.value]){
@@ -854,16 +860,18 @@ onMounted(async () => {
       search.value?.focus();
     }
   };
-  let pollingInbox = false;
+  let pollingInbox = false, lastPoll=0;
   setInterval(async () => {
     if (pollingInbox || document.hidden || post.value || !data.value || busy.value || !navigator.onLine || (panel.value && panel.value !== "알림")) return;
+    if(page.value!==7 && Date.now()-lastPoll<15000)return;
+    lastPoll=Date.now();
     pollingInbox = true;
     const start = revision;
     try {
       const res = await api("view");
       if (start === revision && !busy.value && res.data.me.id === data.value?.me.id) data.value = res.data;
     } catch { /* next poll retries */ } finally { pollingInbox = false; }
-  }, 15000);
+  }, 3000);
   matchMedia("(max-width:970px)").addEventListener("change", e=>{if(!e.matches) drawer.value=false});
   document.onvisibilitychange = () => {
     if (!document.hidden) refresh();
@@ -997,18 +1005,18 @@ async function signout() {
           >{{ room?.name || "참여 공간 없음" }}<ChevronsUpDown class="push" />
         </button>
         <nav>
-          <template v-for="i in [6, 5, 0, 1, 2, 3, 4]" :key="i">
+          <template v-for="i in [6, 5, 0, 7, 1, 2, 3, 4]" :key="i">
           <button
             @click="home(i)"
             :class="{ active: i === page }"
-            v-show="!me.owner || (i !== 1 && i !== 3)"
+            v-show="i===7 ? !!data.chat : !me.owner || (i !== 1 && i !== 3)"
           >
             <component :is="icons[i]" />{{ nav[i]
-            }}<b v-if="i === 2 && mentions.length" class="push count">{{
+            }}<b v-if="i===7 && chatCount" class="push count">{{chatCount}}</b><b v-if="i === 2 && mentions.length" class="push count">{{
               mentions.length
             }}</b>
           </button>
-          <hr v-if="i === 6 || i === 0" />
+          <hr v-if="i === 6 || i === 7 || (i===0 && !data.chat)" />
           </template>
         </nav>
         <template v-if="!me.owner">
@@ -1067,7 +1075,7 @@ async function signout() {
           <House />{{ room?.name }}<ChevronRight />
           <strong>{{ nav[page] }}</strong>
         </div>
-        <label class="search row"
+        <label v-show="page!==7" class="search row"
           ><Search /><input
             ref="search"
             :placeholder="page===6 ? '공지·의제 검색' : page===5 ? '공지 검색' : '의제 검색'"
@@ -1076,7 +1084,7 @@ async function signout() {
           /><button v-if="q" @click="q = ''"><X /></button
           ><kbd v-else>/</kbd></label
         >
-        <button title="알림" class="bell" :aria-label="inbox.label" @click="modal('알림')">
+        <span v-if="page===7" class="push">단톡방</span><button title="알림" class="bell" :aria-label="inbox.label" @click="modal('알림')">
           <Bell /><b v-if="inbox.count" class="inBadge" aria-hidden="true">{{ inbox.count }}</b>
         </button>
         <button
@@ -1087,7 +1095,8 @@ async function signout() {
           ><ChevronDown />
         </button>
       </header>
-      <div class="wrap" :class="{ discussion: post }" v-if="room">
+      <Chat v-if="page===7 && !post && data.chat" :key="me.id" :chat="data.chat" :me="me.id" :user="user" :blocked="!!panel || drawer || busy" :run="run"/>
+      <div class="wrap" :class="{ discussion: post }" v-else-if="room">
         <p v-if="demo" class="demo-notice">체험판 · 예시 데이터입니다. 변경 내용은 이 브라우저에만 저장됩니다.</p>
         <details v-if="agendaPending.length && !post && page===0" class="card pad" :open="!!me.owner">
           <summary>답변 대기 · {{ agendaPending.length }}건</summary>
@@ -1731,18 +1740,19 @@ async function signout() {
         <template v-if="panel === '알림'">
           <div class="inTabs" role="group" aria-label="알림 필터">
             <button v-for="(name,index) in ['미확인','답변 대기','전체']" :key="name" :aria-pressed="alertTab===index" @click="alertTab=index">
-              {{ name }} <b>{{inbox.tabs[index].length}}</b>
+              {{ name }} <b>{{inbox.tabs[index].length+(index===1?0:chatCount)}}</b>
             </button>
           </div>
           <div v-if="alertTab === 0 && unread.length" class="row flow">
             <small>확인 후에도 답변 대기는 유지됩니다.</small>
-            <button class="line push" :disabled="busy" @click="run('alert', {}, () => msg('모든 알림을 확인했습니다.'))">모두 확인함으로 표시 ({{ unread.length }}건)</button>
+            <button class="line push" :disabled="busy" @click="run('alert', {}, () => msg('게시판 알림을 확인했습니다.'))">게시판 모두 확인함으로 표시 ({{ unread.length }}건)</button>
           </div>
           <div v-if="alertTab===1 && inbox.tabs[1].length" class="row flow">
             <small>내 목록에서만 지워집니다. 비서의 답변 요청은 유지됩니다.</small>
             <button class="line push" :disabled="busy" @click="dismissWaiting(inbox.tabs[1])">답변 대기 모두 지우기 ({{ inbox.tabs[1].length }}건)</button>
           </div>
-          <p v-if="!groups.length" class="inEmpty">{{ ['미확인 알림이 없습니다.', '답변 대기 중인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
+          <button v-if="alertTab!==1 && chatCount" class="line" @click="home(7)"><MessageSquare/>단톡방 · 안 읽은 메시지 {{chatCount}}건 →</button>
+          <p v-if="!groups.length && (!chatCount || alertTab===1)" class="inEmpty">{{ ['미확인 알림이 없습니다.', '답변 대기 중인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
           <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="rows.length===1">
             <summary>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
             <article v-for="a in rows" :key="a.key">
