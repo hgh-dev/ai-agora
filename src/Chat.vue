@@ -38,6 +38,39 @@ function scroll() {
   const el = log.value!;
   away.value = el.scrollHeight - el.scrollTop - el.clientHeight > 55;
 }
+const removal = ref<HTMLDialogElement>(),
+  selected = ref<Row>();
+let hold = 0,
+  startX = 0,
+  startY = 0;
+function stopHold() {
+  clearTimeout(hold);
+}
+function ask(m: Row) {
+  stopHold();
+  if (m.author !== p.me || p.blocked || removal.value?.open) return;
+  selected.value = m;
+  removal.value?.showModal();
+}
+function press(e: PointerEvent, m: Row) {
+  stopHold();
+  if (e.button !== 0 || m.author !== p.me || !e.isPrimary) return;
+  startX = e.clientX;
+  startY = e.clientY;
+  hold = window.setTimeout(() => ask(m), 550);
+}
+function move(e: PointerEvent) {
+  if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) stopHold();
+}
+function removeMessage() {
+  if (!selected.value || p.blocked) return;
+  p.run("chatDelete", { id: selected.value.id }, () => removal.value?.close());
+}
+watch(byId, (map) => {
+  if (target.value && !map.has(target.value.id)) target.value = undefined;
+  if (selected.value && !map.has(selected.value.id)) removal.value?.close();
+});
+onUnmounted(stopHold);
 function reply(m: Row) {
   target.value = m;
   input.value?.focus();
@@ -180,7 +213,32 @@ watch(
           <Avatar v-if="m.author !== me" :u="user(m.author)" />
           <div class="col">
             <strong v-if="m.author !== me">{{ user(m.author).name }}</strong>
-            <div class="bubble">
+            <div
+              class="bubble"
+              @pointerdown="press($event, m)"
+              @pointermove="move"
+              @pointerup="stopHold"
+              @pointerleave="stopHold"
+              @pointercancel="stopHold"
+              @contextmenu="
+                (e) => {
+                  if (m.author === me) {
+                    e.preventDefault();
+                    ask(m);
+                  }
+                }
+              "
+              @click.capture="
+                (e) => {
+                  if (removal?.open) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                  }
+                }
+              "
+              :tabindex="m.author === me ? 0 : undefined"
+              @keydown.delete.self="ask(m)"
+            >
               <button
                 v-if="m.parent && byId.has(m.parent)"
                 class="quote"
@@ -281,14 +339,7 @@ watch(
           aria-label="메시지 입력"
           v-model="draft"
           :readonly="sending"
-          @keydown.enter.exact="
-            (e) => {
-              if (!e.isComposing) {
-                e.preventDefault();
-                send();
-              }
-            }
-          "
+          enterkeyhint="enter"
         /><button
           aria-label="전송"
           :disabled="
@@ -299,9 +350,60 @@ watch(
         </button>
       </form>
     </div>
+    <dialog
+      class="removeBox"
+      ref="removal"
+      aria-label="메시지 삭제"
+      @close="selected = undefined"
+    >
+      <strong>메시지를 삭제할까요?</strong>
+      <p>
+        모든 참여자의 대화에서 사라집니다.
+        <span v-if="selected?.photoUntil"
+          >첨부 사진도 서버에서 삭제됩니다. </span
+        >삭제 후에는 복구할 수 없습니다.
+      </p>
+      <button autofocus @click="removal?.close()">취소</button>
+      <button :disabled="blocked" @click="removeMessage">삭제</button>
+    </dialog>
   </section>
 </template>
 <style scoped>
+.mine .bubble {
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.mine .bubble :deep(img) {
+  -webkit-user-drag: none;
+}
+.removeBox {
+  margin: auto;
+  border: none;
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--text);
+  width: min(330px, 90vw);
+  padding: 22px;
+}
+.removeBox::backdrop {
+  background: #0007;
+}
+.removeBox p {
+  font-size: 14px;
+  margin: 12px 0 18px;
+}
+.removeBox button {
+  width: 50%;
+  padding: 12px;
+  justify-content: center;
+}
+.removeBox button:last-child {
+  color: #dc3545;
+  font-weight: 700;
+}
+
 .talk {
   height: calc(100dvh - 72px);
   background: #bacee0;
@@ -426,7 +528,9 @@ form textarea {
   border: 1px solid #ddd;
   border-radius: 20px;
   padding: 10px 15px;
-  height: 46px;
+  height: auto;
+  max-height: 130px;
+  field-sizing: content;
   min-height: 46px;
   font-size: 14px;
 }

@@ -127,6 +127,7 @@ export async function api(op: string, x: Row = {}, file?: File): Promise<any> {
       return (await fetch(d.files.find((f) => f.id === x.file).data)).blob();
     if(op==="chatPhoto")return {jpeg:localStorage["preview-"+x.id]};
     const value = op === "view" ? null : apply(d, "me", op, x);
+    if(op==="chatDelete")localStorage.removeItem("preview-"+x.id);
     if(op==="chatSend" && x.jpeg){
       const m=d.users.find(u=>u.id==="me").chat.at(-1);
       m.photoUntil=Date.now()+604800000;

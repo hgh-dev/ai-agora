@@ -341,9 +341,16 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     now = Date.now();
   const p = posts.find((p) => p.id === x.id),
     s = spaces.find((s) => s.id === (p?.space || x.space));
-  if (op === "chatSend" || op === "chatRead") {
+  if (op === "chatSend" || op === "chatRead" || op === "chatDelete") {
     const {owner,members,messages}=personalChat(d,me);
     check(members.includes(id));
+    if(op==="chatDelete"){
+      const index=messages.findIndex(m=>m.id===x.id && m.author===id);
+      check(index>=0,"본인이 보낸 메시지만 삭제할 수 있습니다.");
+      messages.splice(index,1);
+      for(const m of messages)if(m.parent===x.id)m.parent=null;
+      return;
+    }
     if(op==="chatRead"){
       check(Array.isArray(x.ids));
       const visible=new Set(x.ids);
