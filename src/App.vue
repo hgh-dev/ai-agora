@@ -274,7 +274,33 @@ function focusComposer(id:string) {
   document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus({preventScroll:true});
   nextTick(()=>centerComment(id));
 }
+let pull: {id:number,start:number,el:HTMLElement} | undefined;
+function startPull(e:PointerEvent) {
+  if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest("button")) return;
+  const bar = e.currentTarget as HTMLElement;
+  bar.setPointerCapture(e.pointerId);
+  pull = {id:e.pointerId,start:e.clientY,el:bar.parentElement!};
+}
+function movePull(e:PointerEvent) {
+  if (pull?.id !== e.pointerId) return;
+  pull.el.style.translate = "0 " + Math.max(0,e.clientY-pull.start) + "px";
+}
+function endPull(e:PointerEvent) {
+  if (pull?.id !== e.pointerId) return;
+  const {el,start} = pull;
+  pull = undefined;
+  const dismiss = e.type==="pointerup" && e.clientY-start >= Math.min(80,el.clientHeight*.16);
+  const from = el.style.translate || "0 0px";
+  el.style.translate = "";
+  const motion = el.animate([{translate:from},{translate:dismiss?"0 100%":"0 0px"}],
+    {duration:matchMedia("(prefers-reduced-motion: reduce)").matches?0:180,easing:"ease-out",fill:"forwards"});
+  motion.onfinish=()=>{
+    if(dismiss && el.isConnected) hideSheet();
+    motion.cancel();
+  };
+}
 function hideSheet(){
+  pull=undefined;
   sheet.value=false;
   commentMenu.value="";
   nextTick(()=>document.querySelector<HTMLElement>(".showComments")?.focus({preventScroll:true}));
@@ -836,6 +862,7 @@ onMounted(async () => {
       if (start === revision && !busy.value && res.data.me.id === data.value?.me.id) data.value = res.data;
     } catch { /* next poll retries */ } finally { pollingInbox = false; }
   }, 15000);
+  matchMedia("(max-width:970px)").addEventListener("change", e=>{if(!e.matches) drawer.value=false});
   document.onvisibilitychange = () => {
     if (!document.hidden) refresh();
   };
@@ -1031,7 +1058,7 @@ async function signout() {
         </button>
       </div>
     </aside>
-    <main :inert="sheet || panel==='알림'">
+    <main :inert="drawer || sheet || panel==='알림'">
       <header class="row">
         <button class="mobile" @click="drawer = true"><Menu /></button>
         <div class="row crumbs">
@@ -1286,7 +1313,8 @@ async function signout() {
           <Teleport to="body">
           <div v-if="sheet" ref="sheetPane" class="sheetShade" :inert="!!panel" @click.self="hideSheet">
           <section class="commentSheet" role="dialog" aria-modal="true" aria-label="댓글">
-            <div class="row sheetTitle">
+            <div class="row sheetTitle" @pointerdown="startPull" @pointermove="movePull"
+              @pointerup="endPull" @pointercancel="endPull" @lostpointercapture="endPull">
               <h3>댓글 <b>{{post.comments.filter(c=>!c.removed).length}}</b></h3>
               <button class="push" aria-label="댓글 닫기" @click="hideSheet"><X/></button>
             </div>

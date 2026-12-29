@@ -10,7 +10,7 @@
   --card: white;
   --purple: #6554df;
   --soft: #efedff;
-  --side: 246px;
+  --side: 276px;
   color: var(--ink);
   background: var(--bg);
   letter-spacing: -0.025em;
@@ -663,8 +663,8 @@ textarea {
   font-size: 13px;
 }
 .md {
-  font-size: 15px;
-  line-height: 1.9;
+  font-size: 14px;
+  line-height: 1.8;
   overflow: auto;
 }
 .md p + p,
@@ -745,7 +745,7 @@ details > div {
 }
 @media (max-width: 1150px) {
   :root {
-    --side: 215px;
+    --side: 240px;
   }
   .board > article {
     grid-template-columns: 42px 1fr 100px 46px 78px 20px;
@@ -765,7 +765,7 @@ details > div {
 @media (max-width: 970px) {
   aside {
     display: none;
-    width: 250px;
+    width: min(300px, 86vw);
   }
   aside.show {
     display: flex;
@@ -1175,3 +1175,7 @@ html:has(.sheetShade),body:has(.sheetShade){overflow:hidden;overscroll-behavior:
 .composer .matches{max-height:125px}
 .replyInfo{font-size:13px;overflow-wrap:anywhere}
 @media(max-height:520px){.composer{max-height:65%}.sheetTitle{padding:4px 14px}.composer .editor textarea{min-height:40px}}
+html:has(aside.show),body:has(aside.show){overflow:hidden;overscroll-behavior:none}
+aside .scroll {overscroll-behavior:contain}
+.sheetTitle {touch-action:none;user-select:none;cursor:grab}
+.sheetTitle:active {cursor:grabbing}
