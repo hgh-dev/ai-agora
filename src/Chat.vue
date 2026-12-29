@@ -18,6 +18,26 @@ const log = ref<HTMLElement>(),
   target = ref<Row>(),
   away = ref(false),
   sending = ref(false);
+function linkParts(body:string) {
+  const parts:{text:string;href?:string}[]=[]
+  let cursor=0
+  const urls=/(?<![\w@./-])(?:https?:\/\/|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|kr|io|ai|dev|app|me|co|ly|be|tv)(?=[/?#\s.,!):]|$))[^\s<>"'“”‘’\x60]*/gi
+  for(const match of body.matchAll(urls)){
+    let text=match[0].replace(/[.,!?;:…。。，]+$/u,"")
+    for(const [open,close] of [["(",")"],["[","]"],["{","}"]]){
+      while(text.endsWith(close)&&text.split(close).length>text.split(open).length)text=text.slice(0,-1)
+    }
+    try{
+      const url=new URL(/^https?:\/\//i.test(text)?text:"https://"+text)
+      if(!url.hostname||url.username||url.password||url.hostname==="www.")continue
+      if(match.index>cursor)parts.push({text:body.slice(cursor,match.index)})
+      parts.push({text,href:url.href})
+      cursor=match.index+text.length
+    }catch{continue}
+  }
+  if(cursor<body.length)parts.push({text:body.slice(cursor)})
+  return parts
+}
 const byId = computed(() => new Map(p.chat.rows.map((m) => [m.id, m])));
 const day = (t: number) =>
   new Date(t).toLocaleDateString("ko-KR", {
@@ -314,7 +334,7 @@ watch(
                 :id="m.id"
                 :until="m.photoUntil"
                 @loaded="!away && bottom()"
-              />{{ m.body }}
+              /><template v-for="(part,k) in linkParts(m.body)" :key="k"><a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer" draggable="false">{{ part.text }}</a><template v-else>{{ part.text }}</template></template>
             </div>
           </div>
           <div class="meta">
@@ -463,6 +483,8 @@ watch(
   </section>
 </template>
 <style scoped>
+.bubble a {color:#074da3;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+
 .bubble {
   -webkit-touch-callout: none;
   touch-action: pan-y;
