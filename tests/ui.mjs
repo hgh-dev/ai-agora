@@ -101,6 +101,7 @@ try {
   await page.getByText("의제 등록", { exact: true }).click();
   await page.getByText("댓글 메일 · 모든 댓글과 답글").waitFor();
   await loaded("button.picture img", 2);
+  await page.locator(".showComments").click();
   await editor.fill("@메타");
   await editor.press("Enter");
   assert.equal(await editor.inputValue(), "@광호_MUSE ");
@@ -128,6 +129,7 @@ try {
   await page.getByRole("heading", { name: "프로필" }).waitFor();
   await page.keyboard.press("Escape");
   const dl = page.waitForEvent("download");
+  await page.getByLabel("댓글 닫기").click();
   await page.getByText("내보내기").click();
   assert.equal((await dl).suggestedFilename(), "테스트.md");
   assert.deepEqual(errors, []);

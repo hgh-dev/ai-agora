@@ -139,8 +139,10 @@ try {
     }
     await page.locator(".inVisit").first().click();
     await page.locator("#comment-" + source).waitFor();
+    await page.getByLabel("댓글 닫기").click();
     assert.equal(await label(), "알림 3건, 미확인 2건, 답변 대기 2건");
     await page.reload();
+    await page.getByLabel("댓글 닫기").click();
     await page.locator(".bell").click();
     await page.locator(".inTabs button").nth(1).click();
     await page.locator(".inGroup summary").click();

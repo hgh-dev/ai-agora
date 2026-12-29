@@ -1154,3 +1154,24 @@ html:has(.inDialog), body:has(.inDialog) { overflow:hidden; overscroll-behavior:
 .homeBlock p { color:var(--sub); }
 aside nav > hr { border:0; border-top:1px solid var(--border); margin:6px 10px; }
 html { scroll-padding-top: 80px; }
+.showComments {width:100%;padding:18px; color:var(--ink)}
+.showComments span,.sheetTitle b,.replyInfo {color:var(--purple)}
+html:has(.sheetShade),body:has(.sheetShade){overflow:hidden;overscroll-behavior:none}
+.sheetShade {position:fixed;inset:0 0 auto;height:100dvh;background:#090b1977;z-index:4;display:flex;justify-content:center;align-items:end}
+.commentSheet {background:var(--card);color:var(--ink);width:min(100%,800px);height:94%;display:flex;flex-direction:column;border-radius:20px 20px 0 0;overflow:hidden;animation:sheetUp .22s ease-out}
+@keyframes sheetUp{from{transform:translateY(100%)}}
+@media(prefers-reduced-motion:reduce){.commentSheet{animation:none}}
+.sheetTitle {padding:14px 18px 8px;border-bottom:1px solid var(--border);position:relative}
+.sheetTitle:before{content:"";position:absolute;top:6px;left:calc(50% - 20px);width:40px;height:4px;background:var(--border);border-radius:5px}
+.sheetTitle button,.replyInfo button{width:34px;height:34px}
+.thread {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 clamp(14px,3vw,26px);overflow-wrap:anywhere}
+.thread .comment {padding-block:16px}
+.targetComment {background:var(--soft)}
+.thread>p,.firstComment{width:100%;text-align:center;color:var(--sub);padding:24px 0}
+.composer {flex:none;gap:6px;padding:8px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--border);max-height:55%;overflow:auto;overscroll-behavior:contain}
+.composer .editor {flex:none}
+.composer .editor textarea{font-size:16px;min-height:56px;height:9dvh;max-height:120px;padding:8px 10px}
+.composer .tools{padding:6px 10px}
+.composer .matches{max-height:125px}
+.replyInfo{font-size:13px;overflow-wrap:anywhere}
+@media(max-height:520px){.composer{max-height:65%}.sheetTitle{padding:4px 14px}.composer .editor textarea{min-height:40px}}

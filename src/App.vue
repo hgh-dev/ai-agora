@@ -241,6 +241,36 @@ function close() {
   secret.value = "";repeatPassword.value="";
   drawer.value = false;
 }
+const sheet = ref(false), sheetPane = ref<HTMLElement>(), thread = ref<HTMLElement>();
+const replyTarget = computed(()=>post.value?.comments.find(c=>c.id===reply.value.parent));
+function centerComment(id:string) {
+  const el=document.getElementById("comment-"+id);
+  if(el && thread.value) el.scrollIntoView({block:el.offsetHeight>thread.value.clientHeight?"start":"center"});
+}
+function focusComposer(id:string) {
+  document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus({preventScroll:true});
+  nextTick(()=>centerComment(id));
+}
+function hideSheet(){
+  sheet.value=false;
+  commentMenu.value="";
+  nextTick(()=>document.querySelector<HTMLElement>(".showComments")?.focus({preventScroll:true}));
+}
+watch(sheet,(shown,_,cleanup)=>{
+  if(!shown)return;
+  const viewport=window.visualViewport;
+  function fit(){
+    if(!sheetPane.value)return;
+    sheetPane.value.style.height=(viewport?.height || innerHeight)+"px";
+    sheetPane.value.style.top=(viewport?.offsetTop || 0)+"px";
+    if(reply.value.parent && document.activeElement?.tagName==="TEXTAREA")centerComment(reply.value.parent);
+  }
+  nextTick(()=>{fit();sheetPane.value?.querySelector("button")?.focus({preventScroll:true})});
+  viewport?.addEventListener("resize",fit);
+  viewport?.addEventListener("scroll",fit);
+  cleanup(()=>{viewport?.removeEventListener("resize",fit);viewport?.removeEventListener("scroll",fit)});
+});
+watch(()=>post.value?.id,id=>{if(!id)sheet.value=false});
 function home(i = 0, s = space.value) {
   close();
   focus.value = "";
@@ -384,6 +414,7 @@ async function open(path: string, visitOnly = false) {
   readAt.value = me.value.seen[id] || 0;
   space.value = p.space;
   focus.value = id;
+  sheet.value=!!comment;
   if (location.hash !== "#" + path) history.pushState(null, "", "#" + path);
   reply.value = JSON.parse(localStorage[draft("c" + id)] || "null") || {
     body: "",
@@ -510,8 +541,8 @@ function send() {
     () => {
       reply.value = { body: "", files: [], key: uid() };
       msg(parent ? "답글을 등록했습니다." : "댓글을 등록했습니다.");
-      if (parent) nextTick(() => {
-        const added = post.value?.comments.find(c => c.author === me.value.id && c.key === key && c.parent === parent);
+      if (!reply.value.comment) nextTick(() => {
+        const added = post.value?.comments.find(c => c.author === me.value.id && c.key === key);
         if (added) document.getElementById("comment-" + added.id)?.scrollIntoView({block:"center"});
       });
     },
@@ -762,9 +793,9 @@ onMounted(async () => {
     }
   };
   window.onkeydown = (e) => {
-    if (e.key === "Escape") close();
+    if (e.key === "Escape") { if(sheet.value && !panel.value) hideSheet(); else close(); }
     if (
-      e.key === "/" &&
+      e.key === "/" && !sheet.value &&
       !panel.value &&
       !["INPUT", "TEXTAREA"].includes((e.target as any).tagName)
     ) {
@@ -903,7 +934,7 @@ async function signout() {
   </section>
   <template v-else>
     <div v-if="drawer" class="veil" @click="close"></div>
-    <aside :inert="panel==='알림'" :class="{ show: drawer }">
+    <aside :inert="sheet || panel==='알림'" :class="{ show: drawer }">
       <button class="brand" @click="home(6)">
         <img width="35" src="/logo.svg" />AI Agora
       </button>
@@ -977,7 +1008,7 @@ async function signout() {
         </button>
       </div>
     </aside>
-    <main :inert="panel==='알림'">
+    <main :inert="sheet || panel==='알림'">
       <header class="row">
         <button class="mobile" @click="drawer = true"><Menu /></button>
         <div class="row crumbs">
@@ -1226,14 +1257,24 @@ async function signout() {
               결론 등록
             </button>
           </section>
-          <section class="card pad stack">
-            <h3>댓글 {{ post.comments.filter((c) => !c.removed).length }}</h3>
+          <button class="card showComments" @click="sheet=true">
+            <MessageSquare/> 댓글 {{ post.comments.filter(c=>!c.removed).length }} <span class="push">댓글 보기 · 작성</span><ChevronRight/>
+          </button>
+          <Teleport to="body">
+          <div v-if="sheet" ref="sheetPane" class="sheetShade" :inert="!!panel" @click.self="hideSheet">
+          <section class="commentSheet" role="dialog" aria-modal="true" aria-label="댓글">
+            <div class="row sheetTitle">
+              <h3>댓글 <b>{{post.comments.filter(c=>!c.removed).length}}</b></h3>
+              <button class="push" aria-label="댓글 닫기" @click="hideSheet"><X/></button>
+            </div>
+            <div class="thread" ref="thread">
+              <p v-if="!threadedComments.length">아직 댓글이 없습니다.</p>
             <div
               class="comment"
               :id="'comment-' + c.id"
               v-for="c in threadedComments"
               :key="c.id"
-              :class="{ reply: c.parent }"
+              :class="{ reply: c.parent, targetComment:reply.parent===c.id }"
             >
               <div class="row comment-head">
                 <div class="row flow">
@@ -1256,7 +1297,7 @@ async function signout() {
                     <button @click="
                       commentMenu = '';
                       reply = { body: c.body, comment: c.id, key: uid(), files: [...c.files] };
-                      ($refs.replyBox as HTMLElement).scrollIntoView();
+                      focusComposer(c.id);
                     "><Pencil aria-hidden="true" />수정</button>
                     <button @click="commentMenu = ''; modal('댓글 삭제', { comment: c.id })">
                       <Trash2 aria-hidden="true" />삭제
@@ -1288,7 +1329,7 @@ async function signout() {
                   @click="
                     reply.parent = c.id;
                     reply.comment = null;
-                    ($refs.replyBox as HTMLElement).scrollIntoView();
+                    focusComposer(c.id);
                   "
                 >
                   <Reply aria-hidden="true" />답글
@@ -1306,17 +1347,16 @@ async function signout() {
                 mailBySource.get(c.id)?.join(" · ")
               }}</small>
             </div>
+              <button v-if="threadedComments.length" class="firstComment" @click="thread?.scrollTo({top:0})">↑ 첫 댓글로 이동</button>
+            </div>
             <div
-              class="stack"
-              ref="replyBox"
+              class="stack composer"
               v-if="!me.owner || post.status === states[0]"
             >
-              <button
-                v-if="reply.parent || reply.comment"
-                @click="reply = { body: '', key: uid(), files: [] }"
-              >
-                {{ reply.comment ? "댓글 수정" : "답글" }} 취소 <X />
-              </button>
+              <div v-if="reply.parent || reply.comment" class="row replyInfo" role="status">
+                {{ reply.comment ? "댓글 수정 중" : user(replyTarget?.author).name+"에게 답글 남기는 중" }}
+                <button class="push" aria-label="작성 취소" @click="reply.comment ? reply = {body:'',key:uid(),files:[]} : reply.parent=null"><X/></button>
+              </div>
               <Editor
                 v-model="reply.body"
                 :assistants="commentUsers.filter(u => u.owner === me.id)"
@@ -1334,6 +1374,8 @@ async function signout() {
               </button>
             </div>
           </section>
+          </div>
+          </Teleport>
         </template>
       </div>
       <div class="empty" v-else>허용된 공간이 없습니다.</div>
