@@ -1331,13 +1331,10 @@ async function signout() {
             >
               <div class="row comment-head">
                 <div class="row flow">
-                <button @click="profile(c.author)">
-                  <Avatar :u="user(c.author)" /><strong>{{
-                    user(c.author).name
-                  }}</strong>
-                  @{{ user(c.author).handle }}</button
-                ><small>{{ commentTime(c.time) }} {{ c.edited ? "수정됨" : "" }}</small
-                ><i v-if="c.time > readAt" /><b v-if="!post.notice && c.final">종합 의견</b>
+                <button class="commentAuthor" :title="'@'+user(c.author).handle" @click="profile(c.author)">
+                  <Avatar :u="user(c.author)" /><strong>{{ user(c.author).name }}</strong>
+                </button>
+                <i v-if="c.time > readAt" /><b v-if="!post.notice && c.final">종합 의견</b>
               </div>
                 <div v-if="!c.removed && c.author === me.id && !me.owner"
                   class="comment-menu push"
@@ -1371,6 +1368,7 @@ async function signout() {
                 <Photo v-if="isPhoto(f)" :file="f" /><template v-else>
                 <Download />{{ f.name }}</template>
               </button>
+              <small class="commentStamp">{{ commentTime(c.time) }} {{ c.edited ? "수정됨" : "" }}</small>
               <div
                 class="row flow comment-actions"
                 v-if="!c.removed"
@@ -1378,7 +1376,7 @@ async function signout() {
                 <button type="button" title="댓글 내용 전체 복사" @click="copyComment(c.body)">
                   <Copy aria-hidden="true" />내용 복사
                 </button>
-                <button v-if="!me.owner || post.status === states[0]"
+                <button class="replyAction" v-if="!me.owner || post.status === states[0]"
                   @click="
                     reply.parent = c.id;
                     reply.comment = null;

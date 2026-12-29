@@ -1180,3 +1180,31 @@ aside .scroll {overscroll-behavior:contain}
 .sheetTitle {touch-action:none;user-select:none;cursor:grab}
 .sheetTitle:active {cursor:grabbing}
 @media(min-width:850px){.commentSheet > * {padding-inline:calc((100% - 800px)/2)}}
+
+.thread .comment {
+  --portrait:34px;
+  --indent:48px;
+  padding:16px 0 19px var(--indent);
+  gap:6px;
+}
+.thread .reply { --portrait:29px; --indent:41px; margin-left:24px; border-left:none; }
+.thread .comment-head { position:relative; align-items:center; }
+.commentAuthor { color:var(--ink); text-align:left; }
+.commentAuthor .avatar {
+  position:absolute; left:calc(-1 * var(--indent)); top:50%;
+  transform:translateY(-50%); width:var(--portrait); height:var(--portrait);
+}
+.thread .md {line-height:1.6;overflow-wrap:anywhere}
+.commentStamp {color:var(--sub);font-size:12px;line-height:1.6}
+.thread .comment-actions {margin-top:4px;gap:6px 12px}
+.thread .comment-actions button {font-size:12px;gap:4px;min-height:32px}
+.thread .replyAction {order:-1;border:1px solid var(--border);padding:0 11px;border-radius:5px}
+.thread .comment-actions button[title] {margin-left:auto}
+.thread .comment-menu > button svg {transform:rotate(90deg)}
+.thread .comment:first-child {border-top:none}
+@media(max-width:420px){
+  .thread .comment {--portrait:30px;--indent:40px}
+  .thread .reply {--portrait:26px;--indent:35px;margin-left:14px}
+  .thread .comment-actions {gap:4px 8px}
+  .thread .replyAction {padding:0 8px}
+}
