@@ -192,6 +192,7 @@ watch(
                 v-if="m.photoUntil"
                 :id="m.id"
                 :until="m.photoUntil"
+                @loaded="!away && bottom()"
               />{{ m.body }}
             </div>
           </div>

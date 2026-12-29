@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from "vue";
 import { api } from "./api";
+const emit = defineEmits(["loaded"]);
 const p = defineProps<{ id: string; until: number }>();
 const src = ref(""),
   expired = ref(p.until <= Date.now()),
@@ -44,7 +45,7 @@ onUnmounted(() => {
     <span v-if="expired">보관 기간이 지난 사진</span>
     <button v-else-if="failed" @click="load">사진 다시 불러오기</button>
     <button v-else @click="src && dialog?.showModal()" aria-label="사진 확대">
-      <img v-if="src" :src="src" alt="첨부 사진" /><span v-else
+      <img @load="emit('loaded')" v-if="src" :src="src" alt="첨부 사진" /><span v-else
         >사진 불러오는 중…</span
       >
     </button>
@@ -60,14 +61,14 @@ onUnmounted(() => {
 }
 .picture > button {
   width: 100%;
-  min-height: 100px;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   place-items: center;
 }
 .picture > button img {
-  width: min(230px, 43vw);
-  height: 155px;
-  object-fit: cover;
+  width: auto; max-width: min(100%, 230px, 43vw);
+  height: auto; max-height: 55dvh;
+  object-fit: contain;
   border-radius: 9px;
 }
 dialog {
