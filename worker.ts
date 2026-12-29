@@ -178,7 +178,7 @@ export default {
         if (error) return json({error:"API 확인 실패"},503);
         if (gate?.limited) return json({error:"요청 제한입니다."},429);
         if (!gate?.actor) return json({error:"토큰을 확인하세요."},401);
-        if (op === "updates" && gate.pending === false) return json({has_updates:false});
+        if (op === "updates" && r.chat !== true && gate.pending === false) return json({has_updates:false});
       }
       const identify = (d: DB) => {
         let id = ai ? (direct ? apiAgent(d,hash) : d.users.find((u) => validAgent(u, hash)))?.id : human!.id;
@@ -421,7 +421,7 @@ export default {
         },
         mcp
           ? !["initialize", "ping", "tools/list"].includes(r.method)
-          : op !== "view" && !(direct && e.EDGE && op === "updates"),
+          : op !== "view" && !(direct && e.EDGE && (op === "updates" || op === "chat")),
       );
       for (const job of jobs) ctx.waitUntil(deliver(job).then(async status => {
         if (status === 404 || status === 410) await transaction(e, d => {

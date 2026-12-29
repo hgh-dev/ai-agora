@@ -199,7 +199,7 @@ function responses(p: Row, account: Row) {
   }
   return rows;
 }
-function personalChat(d: DB, me: Row) {
+export function personalChat(d: DB, me: Row) {
   const owner = d.users.find(u => u.id === (me.owner || me.id))!;
   const room = d.spaces.find(s => s.private && s.owner === owner.id);
   const members = d.users.filter(u => u.active && (u === owner ||

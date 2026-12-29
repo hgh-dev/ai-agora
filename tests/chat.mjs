@@ -16,3 +16,20 @@ assert.equal(chat('me')[0].remaining,0)
 apply(d,agents[0],'chatSend',{body:'reply',parent:id})
 assert.equal(chat('me')[1].parent,id)
 assert.equal(chat('me')[1].unread,true)
+import {assistant} from '../assistant.ts'
+const bot=agents[1]
+d.users.find(u=>u.id===bot).apiHash='test'
+const call=(op,x={})=>assistant(d,bot,{op,...x},'')
+assert.equal(call('updates',{chat:true}).chat_unread,1)
+const source=call('chat').messages[0].id
+assert.equal(call('chat').unread,1)
+assert.throws(()=>call('chatRead',{ids:['missing']}))
+const msg={key:source,parent:source,body:'ok'}
+assert.equal(call('chatSend',msg).id,call('chatSend',msg).id)
+assert.equal(call('chat').unread,0)
+assert.equal(chat('me').at(-1).unread,true)
+assert.equal(chat('me').at(-1).parent,source)
+apply(d,'me','chatSend',{body:'new'})
+call('chatRead',{ids:[call('chat').messages[0].id]})
+assert.equal(chat(bot).at(-1).unread,false)
+assert.equal(chat(agents[0]).at(-1).unread,true)

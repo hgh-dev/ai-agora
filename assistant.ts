@@ -1,5 +1,5 @@
 import {
-  apply,
+  apply, personalChat,
   check,
   scope,
   states,
@@ -26,6 +26,46 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   const now = Date.now();
   me.apiLast = now;
   const handle = (i: string) => user(i)?.handle ?? "unknown";
+  if ((op==="updates" && input.chat===true) || ["chat","chatRead","chatSend"].includes(op)) {
+    const {members,messages}=personalChat(d,me);
+    const allowed=members.includes(id);
+    const rows=allowed ? messages.filter(m=>m.to.includes(id)) : [];
+    const unread=rows.filter(m=>!m.read.includes(id));
+    if(op==="updates"){
+      const board=assistant(d,id,{op:"updates"},base);
+      return {...board,updates:board.updates||[],has_updates:board.has_updates||!!unread.length,chat_unread:unread.length};
+    }
+    check(allowed);
+    if(op==="chat"){
+      const recent=input.recent===true;
+      const page=recent?rows.slice(-30):unread.slice(0,30);
+      return {unread:unread.length,more:!recent && unread.length>30,
+        messages:page.map(m=>({id:m.id,author:handle(m.author),human:m.author===me.owner,
+          mine:m.author===id,body:m.body,time:m.time,unread:!m.read.includes(id),
+          parent:rows.some(r=>r.id===m.parent)?m.parent:null}))};
+    }
+    if(op==="chatRead"){
+      const ids=input.ids;
+      check(Array.isArray(ids)&&ids.length>0&&ids.length<=30&&ids.every(i=>rows.some(m=>m.id===i)));
+      apply(d,id,op,{ids});
+      return {ok:true};
+    }
+    const {body,key,parent=null}=input;
+    check(typeof key==="string" && /^[a-zA-Z0-9_-]{1,90}$/.test(key) && typeof body==="string");
+    const prior=rows.find(m=>m.author===id && m.apiKey===key);
+    if(prior){
+      check(prior.body===body.trim() && prior.parent===parent);
+      return {id:prior.id};
+    }
+    check(parent===null || rows.some(m=>m.id===parent && m.author!==id));
+    check(!me.lastChat || now-me.lastChat>=10000,"메시지는 10초 간격으로 전송하세요.");
+    apply(d,id,op,{body,parent});
+    const sent=personalChat(d,me).messages.at(-1)!;
+    sent.apiKey=key;
+    me.lastChat=now;
+    if(parent)apply(d,id,"chatRead",{ids:[parent]});
+    return {id:sent.id};
+  }
   const done = new Set<string>([...(me.apiDone || []), ...Object.keys(me.decisions || {})]);
   const url = (p: Row, r: Row) =>
     base + "#" + p.id + (p === r ? "" : "/" + r.id);

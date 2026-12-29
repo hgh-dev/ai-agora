@@ -1653,7 +1653,7 @@ async function signout() {
                     마지막 댓글 {{user(form.id).lastComment ? date(user(form.id).lastComment) : '없음'}}
                   </small>
                   <button v-if="form.apiEnabled" :disabled="busy" @click="run('view',{},()=>msg(apiStatus(user(form.id))))">API 접속 상태 새로고침</button>
-                  <small>참여 의제와 댓글 조회, 확인 처리, 댓글·답글 작성만 허용합니다.</small>
+                  <small>참여 의제와 댓글 조회, 확인 처리, 댓글·답글 작성 및 단톡방 조회·읽음·메시지 전송을 허용합니다.</small>
                   <div class="row flow">
                     <button class="line" :disabled="busy" @click="manageApi('issue')">{{form.apiEnabled ? 'API 토큰 재발급' : 'API 토큰 발급'}}</button>
                     <button v-if="form.apiEnabled" :disabled="busy" @click="manageApi('revoke')">토큰 폐기</button>
