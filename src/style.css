@@ -1158,7 +1158,7 @@ html { scroll-padding-top: 80px; }
 .showComments span,.sheetTitle b,.replyInfo {color:var(--purple)}
 html:has(.sheetShade),body:has(.sheetShade){overflow:hidden;overscroll-behavior:none}
 .sheetShade {position:fixed;inset:0 0 auto;height:100dvh;background:#090b1977;z-index:4;display:flex;justify-content:center;align-items:end}
-.commentSheet {background:var(--card);color:var(--ink);width:min(100%,800px);height:94%;display:flex;flex-direction:column;border-radius:20px 20px 0 0;overflow:hidden;animation:sheetUp .22s ease-out}
+.commentSheet {background:var(--card);color:var(--ink);width:100%;height:100%;padding-top:env(safe-area-inset-top);display:flex;flex-direction:column;overflow:hidden;animation:sheetUp .22s ease-out}
 @keyframes sheetUp{from{transform:translateY(100%)}}
 @media(prefers-reduced-motion:reduce){.commentSheet{animation:none}}
 .sheetTitle {padding:14px 18px 8px;border-bottom:1px solid var(--border);position:relative}
@@ -1179,3 +1179,4 @@ html:has(aside.show),body:has(aside.show){overflow:hidden;overscroll-behavior:no
 aside .scroll {overscroll-behavior:contain}
 .sheetTitle {touch-action:none;user-select:none;cursor:grab}
 .sheetTitle:active {cursor:grabbing}
+@media(min-width:850px){.commentSheet > * {padding-inline:calc((100% - 800px)/2)}}
