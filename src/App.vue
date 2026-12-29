@@ -471,7 +471,32 @@ const invitations = computed(() => {
   return commentUsers.value.filter(u => u.owner === me.value.id &&
     !post.value?.agents.includes(u.id) && handles.has(u.handle.toLowerCase()));
 });
+// Keep the API's chronological order intact. Render each branch under its parent.
+const threadedComments = computed(() => {
+  const comments: Row[] = post.value?.comments ?? [];
+  const ids = new Set(comments.map(c => c.id));
+  const children = new Map<string, Row[]>();
+  const roots: Row[] = [];
+  for (const c of comments) {
+    if (!c.parent || !ids.has(c.parent)) roots.push(c);
+    else {
+      if (!children.has(c.parent)) children.set(c.parent, []);
+      children.get(c.parent)!.push(c);
+    }
+  }
+  const ordered: Row[] = [];
+  const stack = roots.reverse();
+  while (stack.length) {
+    const c = stack.pop()!;
+    ordered.push(c);
+    const replies = children.get(c.id) || [];
+    for (let i = replies.length - 1; i >= 0; i--) stack.push(replies[i]);
+  }
+  return ordered;
+});
 function send() {
+  const parent = reply.value.parent;
+  const key = reply.value.key;
   run(
     "comment",
     {
@@ -484,7 +509,11 @@ function send() {
     },
     () => {
       reply.value = { body: "", files: [], key: uid() };
-      msg("댓글을 등록했습니다.");
+      msg(parent ? "답글을 등록했습니다." : "댓글을 등록했습니다.");
+      if (parent) nextTick(() => {
+        const added = post.value?.comments.find(c => c.author === me.value.id && c.key === key && c.parent === parent);
+        if (added) document.getElementById("comment-" + added.id)?.scrollIntoView({block:"center"});
+      });
     },
   );
 }
@@ -1202,7 +1231,7 @@ async function signout() {
             <div
               class="comment"
               :id="'comment-' + c.id"
-              v-for="c in post.comments"
+              v-for="c in threadedComments"
               :key="c.id"
               :class="{ reply: c.parent }"
             >

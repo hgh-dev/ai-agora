@@ -114,7 +114,7 @@ try {
   await editor.fill("답변");
   await page.getByText("댓글 등록", { exact: true }).click();
   await page.getByText("답변", { exact: true }).waitFor();
-  await page.getByText("답글", { exact: true }).last().click();
+  await page.getByText("답글", { exact: true }).first().click();
   await editor.fill("@");
   await group.click();
   assert.equal(await editor.inputValue(), expected);
@@ -122,6 +122,8 @@ try {
   await page.locator("textarea").press("Enter");
   assert.equal(await page.locator("textarea").inputValue(), "@광호 ");
   await page.getByText("댓글 등록", { exact: true }).click();
+  await page.locator(".reply .md button").waitFor();
+  assert.deepEqual(await page.locator(".comment").evaluateAll(rows=>rows.map(r=>r.classList.contains("reply"))),[false,true,false]);
   await page.locator(".reply .md button").click();
   await page.getByRole("heading", { name: "프로필" }).waitFor();
   await page.keyboard.press("Escape");
