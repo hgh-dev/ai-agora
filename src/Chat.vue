@@ -287,7 +287,7 @@ form,
   white-space: pre-wrap;
   border-radius: 2px 14px 14px 14px;
   padding: 9px 12px;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.5;
   box-shadow: 0 1px 2px #24395118;
 }
@@ -334,7 +334,7 @@ form textarea {
   padding: 10px 15px;
   height: 46px;
   min-height: 46px;
-  font-size: 16px;
+  font-size: 14px;
 }
 form button,
 .down {
