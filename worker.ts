@@ -212,6 +212,18 @@ export default {
         const {data}=await api.from("agora_chat_photos").select("jpeg").eq("message_id",message)
           .gt("expires_at",new Date().toISOString()).maybeSingle();
         check(data,"사진이 만료되었습니다.");
+        if(direct && r.format==="binary"){
+          const bytes=Uint8Array.from(atob(data.jpeg),c=>c.charCodeAt(0));
+          return new Response(bytes,{headers:{...headers,"Content-Type":"image/jpeg",
+            "Content-Disposition":'inline; filename="chat.jpg"'}});
+        }
+        if(direct && r.format==="chunk"){
+          const start=r.offset??0;
+          check(Number.isSafeInteger(start)&&start>=0&&start<data.jpeg.length&&start%4===0);
+          const end=Math.min(start+8192,data.jpeg.length);
+          return json({jpeg:data.jpeg.slice(start,end),offset:start,total:data.jpeg.length,
+            next_offset:end<data.jpeg.length?end:null});
+        }
         return json({jpeg:data.jpeg});
       }
       const jpeg=op==="chatSend" ? (direct?r:x).jpeg : null;

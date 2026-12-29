@@ -698,6 +698,10 @@ test("비서 API 범위, 새 소식, 답글 중복 방지, 메일 및 폐기", a
   t.mock.method(globalThis,"fetch",async (url,opt)=>{
     const req=new Request(url,opt), path=new URL(req.url).pathname;
     if(path==="/auth/v1/user") return Response.json({id:"owner",email:"test@example.org",email_confirmed_at:"now"});
+    if(path==="/rest/v1/agora_chat_photos"){
+      if(req.method==="POST")return Response.json({expires_at:new Date(Date.now()+60000).toISOString()});
+      return Response.json([{jpeg:sample}]);
+    }
     if(path==="/rest/v1/rpc/agora_api_check") return Response.json({actor:"test",pending:true});
     if(path==="/rest/v1/agora_api_activity") return Response.json([]);
     if(path==="/rest/v1/rpc/agora_allow") return Response.json(true);
@@ -710,6 +714,7 @@ test("비서 API 범위, 새 소식, 답글 중복 방지, 메일 및 폐기", a
   async function send(payload,token="owner",path="action",status=200) {
     const req=new Request(env.SUPABASE_URL+"/functions/v1/agora/api/"+path,{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify(payload)});
     const res=await worker.fetch(req,env,{waitUntil(){}});
+    if(res.headers.get("content-type")==="image/jpeg")return Buffer.from(await res.arrayBuffer()).toString("base64");
     const result=await res.json();
     assert.equal(res.status,status,result.error);
     return result;
@@ -725,6 +730,16 @@ test("비서 API 범위, 새 소식, 답글 중복 방지, 메일 및 폐기", a
   await send({op:"view"},token,"action",401);
   await api("delete",{},400);
   assert.deepEqual(await api("updates"),{has_updates:false});
+  const sample=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(10000),Buffer.from([255,217])]).toString("base64");
+  await owner("chatSend",{body:"",jpeg:sample});
+  const photo=(await api("chat")).messages[0];
+  assert.ok(photo.has_photo);
+  assert.equal(await api("chatPhoto",photo.photo.request),sample);
+  assert.equal((await api("chatPhoto",{id:photo.id})).jpeg,sample);
+  const first=await api("chatPhoto",{id:photo.id,format:"chunk"});
+  const last=await api("chatPhoto",{id:photo.id,format:"chunk",offset:first.next_offset});
+  assert.equal(first.jpeg+last.jpeg,sample);
+  await api("chatPhoto",{id:"missing",format:"binary"},400);
   await owner("assistantMail",{user,enabled:false});
   const post={title:"검증",body:"내용",space,mode:"자유 토론",people:[],agents:[user],status:"논의 중",cat:"일반",limit:5};
   const id=(await owner("post",post)).value;
