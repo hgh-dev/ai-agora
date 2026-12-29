@@ -212,7 +212,7 @@ export function view(d: DB, id: string) {
   const {members,messages} = personalChat(d,me);
   const chat = members.includes(id) ? {
     members, rows: messages.filter(m=>m.to.includes(id)).map(m=>({
-      id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
+      photoUntil:m.photoUntil, id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
       unread:!m.read.includes(id),
       remaining:m.to.filter(i=>members.includes(i) && !m.read.includes(i)).length
     }))
@@ -352,7 +352,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       return;
     }
     check(!x.parent || messages.some(m=>m.id===x.parent && m.to.includes(id)));
-    messages.push({id:uid(),author:id,time:now,body:str(x.body,2000),parent:x.parent||null,to:members,read:[id]});
+    messages.push({id:uid(),author:id,time:now,body:str(x.body,2000,!!x.jpeg),parent:x.parent||null,to:members,read:[id]});
     owner.chat=messages;
     return;
   }

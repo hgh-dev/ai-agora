@@ -125,7 +125,13 @@ export async function api(op: string, x: Row = {}, file?: File): Promise<any> {
     }
     if (op === "file")
       return (await fetch(d.files.find((f) => f.id === x.file).data)).blob();
+    if(op==="chatPhoto")return {jpeg:localStorage["preview-"+x.id]};
     const value = op === "view" ? null : apply(d, "me", op, x);
+    if(op==="chatSend" && x.jpeg){
+      const m=d.users.find(u=>u.id==="me").chat.at(-1);
+      m.photoUntil=Date.now()+604800000;
+      localStorage["preview-"+m.id]=x.jpeg;
+    }
     d.mail = [];
     if (op !== "view") localStorage.agora = JSON.stringify(d);
     return { data: view(d, "me"), value };

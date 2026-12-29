@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Reply, X, ArrowUp, ArrowDown, MessagesSquare } from "lucide-vue-next";
+import ChatPhoto from "./ChatPhoto.vue";
+import { ImagePlus } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 import type { Row } from "./core";
 const p = defineProps<{
@@ -40,14 +42,58 @@ function reply(m: Row) {
   target.value = m;
   input.value?.focus();
 }
+const jpeg = ref(""),
+  processing = ref(false),
+  photoError = ref(""),
+  picker = ref<HTMLInputElement>();
+async function selectPhoto(file?: File) {
+  if (!file || sending.value || processing.value) return;
+  processing.value = true;
+  photoError.value = "";
+  jpeg.value = "";
+  try {
+    const img = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d")!;
+      for (let limit = 1600; limit >= 400; limit *= 0.75) {
+        const scale = Math.min(1, limit / Math.max(img.width, img.height));
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const raw = canvas.toDataURL("image/jpeg", 0.84).split(",")[1];
+        if (raw && raw.length <= 440000) {
+          jpeg.value = raw;
+          return;
+        }
+      }
+      throw Error();
+    } finally {
+      img.close();
+    }
+  } catch {
+    photoError.value = "사진을 열 수 없습니다. 다른 사진을 선택하세요.";
+  } finally {
+    processing.value = false;
+  }
+}
 async function send() {
-  if (!draft.value.trim() || p.blocked || sending.value) return;
+  if (
+    (!draft.value.trim() && !jpeg.value) ||
+    processing.value ||
+    p.blocked ||
+    sending.value
+  )
+    return;
   sending.value = true;
   try {
     await p.run(
       "chatSend",
-      { body: draft.value, parent: target.value?.id },
+      { jpeg: jpeg.value, body: draft.value, parent: target.value?.id },
       () => {
+        jpeg.value = "";
         draft.value = "";
         target.value = undefined;
         nextTick(bottom);
@@ -141,16 +187,19 @@ watch(
                 @click="jump(m.parent)"
               >
                 <b>{{ user(byId.get(m.parent)!.author).name }}에게 답장</b
-                >{{ byId.get(m.parent)!.body }}</button
-              >{{ m.body }}
+                >{{ byId.get(m.parent)!.body || "사진" }}</button
+              ><ChatPhoto
+                v-if="m.photoUntil"
+                :id="m.id"
+                :until="m.photoUntil"
+              />{{ m.body }}
             </div>
           </div>
           <div class="meta">
             <b
               v-if="m.remaining"
               :aria-label="'안 읽은 사람 ' + m.remaining + '명'"
-              >{{ m.remaining }}</b
-            >{{
+              >{{ m.remaining }}</b>{{
               new Date(m.time).toLocaleTimeString("ko-KR", {
                 hour: "numeric",
                 minute: "2-digit",
@@ -175,14 +224,56 @@ watch(
       <div class="preview" v-if="target">
         <span
           ><b>{{ user(target.author).name }}에게 답장</b>
-          {{ target.body }}</span
+          {{ target.body || "사진" }}</span
         ><button aria-label="답장 취소" @click="target = undefined">
           <X />
         </button>
       </div>
+      <small v-if="processing || photoError">{{
+        photoError || "사진 준비 중…"
+      }}</small>
+      <div class="preview" v-if="jpeg">
+        <img
+          :src="'data:image/jpeg;base64,' + jpeg"
+          width="56"
+          height="56"
+          style="object-fit: cover; border-radius: 8px"
+        /><span>사진은 7일 후 삭제됩니다</span
+        ><button :disabled="sending" aria-label="사진 제거" @click="jpeg = ''">
+          <X />
+        </button>
+      </div>
       <form @submit.prevent="send">
+        <input
+          hidden
+          type="file"
+          accept="image/*"
+          ref="picker"
+          @change="
+            selectPhoto(picker?.files?.[0]);
+            picker!.value = '';
+          "
+        />
+        <button
+          type="button"
+          aria-label="사진 첨부"
+          style="background: transparent; width: 28px"
+          :disabled="sending || processing"
+          @click="picker?.click()"
+        >
+          <ImagePlus />
+        </button>
         <textarea
           ref="input"
+          @paste="
+            (e) => {
+              const f = e.clipboardData?.files[0];
+              if (f?.type.startsWith('image/')) {
+                e.preventDefault();
+                selectPhoto(f);
+              }
+            }
+          "
           maxlength="2000"
           rows="2"
           placeholder="메시지 입력"
@@ -199,7 +290,9 @@ watch(
           "
         /><button
           aria-label="전송"
-          :disabled="!draft.trim() || blocked || sending"
+          :disabled="
+            (!draft.trim() && !jpeg) || processing || blocked || sending
+          "
         >
           <ArrowUp />
         </button>

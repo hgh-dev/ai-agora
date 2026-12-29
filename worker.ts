@@ -6,7 +6,7 @@ import {
   type Row,
   uid,
   check,
-  scope,
+  scope, personalChat,
   validSession,
   join,
   apply,
@@ -201,6 +201,29 @@ export default {
         authenticated = true;
         return id;
       };
+      if (!mcp && op==="chatPhoto") {
+        const message=await transaction(e,d=>{
+          const actor=identify(d);
+          const {members,messages}=personalChat(d,scope(d,actor).me);
+          const m=messages.find(m=>m.id===x.id && m.to.includes(actor));
+          check(members.includes(actor) && m && m.photoUntil>Date.now(),"사진을 열 수 없습니다.");
+          return m.id;
+        },false);
+        const {data}=await api.from("agora_chat_photos").select("jpeg").eq("message_id",message)
+          .gt("expires_at",new Date().toISOString()).maybeSingle();
+        check(data,"사진이 만료되었습니다.");
+        return json({jpeg:data.jpeg});
+      }
+      const jpeg=op==="chatSend" ? (direct?r:x).jpeg : null;
+      if(jpeg)check(typeof jpeg==="string" && jpeg.length<=440000 && jpeg.startsWith("/9j/") &&
+        atob(jpeg).endsWith("\xff\xd9"),"JPEG 사진 크기와 형식을 확인하세요.");
+      async function attach(d:DB,id:string){
+        const m=personalChat(d,scope(d,id).me).messages.at(-1)!;
+        const {data,error}=await api.from("agora_chat_photos").insert({message_id:m.id,jpeg})
+          .select("expires_at").single();
+        check(!error && data,"사진 저장 실패");
+        m.photoUntil=Date.parse(data.expires_at);
+      }
       if (upload) {
         const id = await transaction(e, identify, false),
           file = uid(),
@@ -275,7 +298,9 @@ export default {
           };
           if (direct) {
             check(!JSON.stringify(r).includes(token), "토큰을 본문에 넣지 마세요.");
+            const previous=jpeg && personalChat(d,scope(d,id).me).messages.length;
             const result = assistant(d,id,r,e.APP_URL || e.ORIGIN + "/");
+            if(jpeg && personalChat(d,scope(d,id).me).messages.length>previous) await attach(d,id);
             return op === "comment" ? track(result) : result;
           }
           if (mcp) {
@@ -390,6 +415,7 @@ export default {
             }
           } else if (!["view", "join"].includes(op))
             value = apply(d, id, op, x) ?? value;
+          if(jpeg)await attach(d,id);
           const visible = view(d,id);
           if (e.EDGE && !ai) {
             const linked = visible.users.filter(a => a.owner === id && a.apiEnabled);

@@ -41,7 +41,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
       const page=recent?rows.slice(-30):unread.slice(0,30);
       return {unread:unread.length,more:!recent && unread.length>30,
         messages:page.map(m=>({id:m.id,author:handle(m.author),human:m.author===me.owner,
-          mine:m.author===id,body:m.body,time:m.time,unread:!m.read.includes(id),
+          photoUntil:m.photoUntil,mine:m.author===id,body:m.body,time:m.time,unread:!m.read.includes(id),
           parent:rows.some(r=>r.id===m.parent)?m.parent:null}))};
     }
     if(op==="chatRead"){
@@ -59,7 +59,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
     }
     check(parent===null || rows.some(m=>m.id===parent && m.author!==id));
     check(!me.lastChat || now-me.lastChat>=10000,"메시지는 10초 간격으로 전송하세요.");
-    apply(d,id,op,{body,parent});
+    apply(d,id,op,{body,parent,jpeg:input.jpeg});
     const sent=personalChat(d,me).messages.at(-1)!;
     sent.apiKey=key;
     me.lastChat=now;
