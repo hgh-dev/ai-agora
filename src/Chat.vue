@@ -26,17 +26,52 @@ const day = (t: number) =>
     day: "numeric",
     weekday: "short",
   });
-function bottom() {
-  const el = log.value!;
+const limit = 60;
+const lastStart = computed(() => Math.max(0, p.chat.rows.length - limit));
+const clamp = (i: number) => Math.max(0, Math.min(i, lastStart.value));
+const firstUnread = p.chat.rows.findIndex((m) => m.unread);
+const start = ref(firstUnread < 0 ? lastStart.value : clamp(firstUnread - 15));
+const visibleRows = computed(() =>
+  p.chat.rows.slice(start.value, start.value + limit),
+);
+let shifting = false;
+async function bottom() {
+  start.value = lastStart.value;
+  await nextTick();
+  const el = log.value;
+  if (!el) return;
   el.scrollTop = el.scrollHeight;
   away.value = false;
 }
-function jump(id: string) {
+async function jump(id: string) {
+  const index = p.chat.rows.findIndex((m) => m.id === id);
+  if (index < 0) return;
+  start.value = clamp(index - 30);
+  away.value = true;
+  await nextTick();
   document.getElementById("msg-" + id)?.scrollIntoView({ block: "center" });
+  scroll();
 }
-function scroll() {
-  const el = log.value!;
-  away.value = el.scrollHeight - el.scrollTop - el.clientHeight > 55;
+async function scroll() {
+  const el = log.value;
+  if (!el || shifting) return;
+  const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+  away.value = start.value < lastStart.value || gap > 55;
+  const next = clamp(
+    start.value + (el.scrollTop < 120 ? -30 : gap < 120 ? 30 : 0),
+  );
+  if (next === start.value) return;
+  // A retained message anchors the viewport even with mixed photo and text heights.
+  const entries = el.querySelectorAll<HTMLElement>(".entry");
+  const anchor = entries[next < start.value ? 0 : entries.length - 1];
+  if (!anchor) return;
+  const top = anchor.getBoundingClientRect().top;
+  shifting = true;
+  start.value = next;
+  await nextTick();
+  if (anchor.isConnected)
+    el.scrollTop += anchor.getBoundingClientRect().top - top;
+  shifting = false;
 }
 const removal = ref<HTMLDialogElement>(),
   selected = ref<Row>();
@@ -167,14 +202,15 @@ onMounted(() => {
       .getElementById("msg-" + first.id)
       ?.scrollIntoView({ block: "start" });
   else bottom();
-  scroll();
+  if (first) scroll();
   timer = window.setInterval(read, 900);
 });
 onUnmounted(() => clearInterval(timer));
 watch(
   () => p.chat.rows.length,
   () => {
-    if (!away.value) nextTick(bottom);
+    if (!away.value) bottom();
+    else start.value = clamp(start.value);
   },
 );
 </script>
@@ -197,9 +233,9 @@ watch(
         <MessagesSquare /><strong>오늘은 무슨 얘기 할까요?</strong>비서들에게 첫
         메시지를 보내 보세요.
       </div>
-      <template v-for="(m, i) in chat.rows" :key="m.id">
+      <template v-for="(m, i) in visibleRows" :key="m.id">
         <div
-          v-if="!i || day(chat.rows[i - 1].time) !== day(m.time)"
+          v-if="!i || day(visibleRows[i - 1].time) !== day(m.time)"
           class="day"
         >
           {{ day(m.time) }}
@@ -439,6 +475,7 @@ form,
   border: 1px solid white;
 }
 .log {
+  overflow-anchor: none;
   overflow: auto;
   overscroll-behavior: contain;
   flex: 1;
