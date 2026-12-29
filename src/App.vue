@@ -2,7 +2,7 @@
 import { inboxModel } from "./inbox.ts";
 import instantScript from "./instant.gs?raw";
 import gmailScript from "./gmail.gs?raw";
-import { ref, computed, watch, nextTick, onMounted } from "vue";
+import { ref, computed, watchEffect, watch, nextTick, onMounted } from "vue";
 import {
   LayoutGrid,
   Bookmark,
@@ -195,6 +195,13 @@ function ago(t: number) {
         ? Math.floor(m / 60) + "시간 전"
         : Math.floor(m / 1440) + "일 전";
 }
+const commentNow = ref(Date.now());
+function commentTime(t: number) {
+  const minutes = Math.floor((commentNow.value - t) / 60000);
+  if (minutes < 1) return "방금 전";
+  if (minutes < 60) return minutes + "분 전";
+  return new Date(Number(t) + 9 * 3600000).toISOString().slice(0,19).replace("T"," ");
+}
 function date(t: any) {
   return new Date(t).toLocaleString("ko-KR");
 }
@@ -243,6 +250,22 @@ function close() {
 }
 const sheet = ref(false), sheetPane = ref<HTMLElement>(), thread = ref<HTMLElement>();
 const replyTarget = computed(()=>post.value?.comments.find(c=>c.id===reply.value.parent));
+watchEffect(cleanup => {
+  if (!sheet.value || !post.value) return;
+  const comments = post.value.comments;
+  let clock: number;
+  function tick() {
+    const now = commentNow.value = Date.now();
+    let delay = Infinity;
+    for (const c of comments) {
+      const elapsed = Math.max(0, now - c.time);
+      if (elapsed < 3600000) delay = Math.min(delay, 60000 - elapsed % 60000);
+    }
+    if (Number.isFinite(delay)) clock = window.setTimeout(tick, delay);
+  }
+  tick();
+  cleanup(() => clearTimeout(clock));
+});
 function centerComment(id:string) {
   const el=document.getElementById("comment-"+id);
   if(el && thread.value) el.scrollIntoView({block:el.offsetHeight>thread.value.clientHeight?"start":"center"});
@@ -1283,7 +1306,7 @@ async function signout() {
                     user(c.author).name
                   }}</strong>
                   @{{ user(c.author).handle }}</button
-                ><small>{{ ago(c.time) }} {{ c.edited ? "수정됨" : "" }}</small
+                ><small>{{ commentTime(c.time) }} {{ c.edited ? "수정됨" : "" }}</small
                 ><i v-if="c.time > readAt" /><b v-if="!post.notice && c.final">종합 의견</b>
               </div>
                 <div v-if="!c.removed && c.author === me.id && !me.owner"
