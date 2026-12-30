@@ -688,6 +688,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       lead: agents.includes(x.lead) ? x.lead : id,
     });
     content(q);
+    if (q.notice && p) q.noticeRevision = uid();
     notify(q, q, [...people, ...agents]);
     if (!p) {
       d.posts.unshift(q);

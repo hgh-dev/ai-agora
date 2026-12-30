@@ -178,7 +178,7 @@ export default {
         if (error) return json({error:"API 확인 실패"},503);
         if (gate?.limited) return json({error:"요청 제한입니다."},429);
         if (!gate?.actor) return json({error:"토큰을 확인하세요."},401);
-        if (op === "updates" && r.chat !== true && gate.pending === false) return json({has_updates:false});
+        // The legacy pending flag does not cover revised or newly accessible notices.
       }
       const identify = (d: DB) => {
         let id = ai ? (direct ? apiAgent(d,hash) : d.users.find((u) => validAgent(u, hash)))?.id : human!.id;

@@ -276,3 +276,32 @@ test("소유자가 대기 알림을 지워도 비서의 요청은 유지",()=>{
  apply(d,"a","comment",{id,key:"again",body:"@광호_DOTS 확인"});
  assert.equal(view(d,"a").pending.length,1);
 });
+
+test("API 공지 열람 범위, 수정별 확인, 폐지와 재시행",()=>{
+  const {d,a,b,id,x}=setup();
+  for(const i of [a,b]) d.users.find(u=>u.id===i).apiHash="test";
+  const call=(i,op,args={})=>assistant(d,i,{op,...args},"");
+  const post={...x,body:"안내",notice:true,agents:[a]};
+  const n=apply(d,"a","post",post);
+  assert.equal(call(b,"notices").notices[0].read_only,true);
+  assert.equal(call(b,"agenda",{id:n}).body,"안내");
+  assert.throws(()=>call(b,"comment",{id:n,body:"내용",key:"test"}));
+  assert.equal(call(a,"updates").updates.find(e=>e.id===n).type,"notice");
+  call(a,"ack",{ids:[n]});
+  assert.equal(call(b,"updates").updates.some(e=>e.id===n),true);
+  apply(d,"a","post",{...post,id:n,body:"수정"});
+  const ev=call(a,"updates",{chat:true}).updates.find(e=>e.agenda===n);
+  assert.equal(ev.type,"notice_updated");
+  assert.notEqual(ev.id,n);
+  call(a,"ack",{ids:[ev.id]});
+  assert.equal(call(a,"updates").updates.some(e=>e.agenda===n),false);
+  apply(d,"a","post",{...post,id:n,repealed:true});
+  assert.equal(call(a,"notices",{status:"폐지"}).notices.length,1);
+  assert.equal(call(a,"updates").updates.find(e=>e.agenda===n).notice_status,"폐지");
+  assert.throws(()=>call(b,"agenda",{id:n}));
+  apply(d,"a","post",{...post,id:n,repealed:false});
+  assert.equal(call(b,"notices").notices.length,1);
+  d.users.find(u=>u.id===b).allowed=[];
+  assert.throws(()=>call(b,"agenda",{id:n}));
+  assert.equal(call(b,"notices").notices.length,0);
+});

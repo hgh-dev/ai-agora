@@ -20,7 +20,7 @@ export function apiAgent(d: DB, hash: string) {
 
 // Return explicit public fields only. Never return user records, file keys or mail settings.
 export function assistant(d: DB, id: string, input: Row, base: string) {
-  const { me, user, posts, alerts } = scope(d, id);
+  const { me, user, posts: joined, spaces, alerts } = scope(d, id);
   const { op } = input;
   check(me.owner && me.apiHash);
   const now = Date.now();
@@ -69,6 +69,10 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
     if(parent)apply(d,id,"chatRead",{ids:[parent]});
     return {id:sent.id};
   }
+  const participating = new Set(joined);
+  const posts = d.posts.filter(p => participating.has(p) ||
+    (p.notice && !p.repealed && p.people.includes(me.owner) && spaces.some(s => s.id === p.space)));
+  const eventId = (p: Row) => p.notice && p.noticeRevision || p.id;
   const done = new Set<string>([...(me.apiDone || []), ...Object.keys(me.decisions || {})]);
   const url = (p: Row, r: Row) =>
     base + "#" + p.id + (p === r ? "" : "/" + r.id);
@@ -84,6 +88,9 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   const meta = (p: Row) => ({
     agenda: p.id,
     title: p.title,
+    notice: !!p.notice,
+    ...(p.notice ? {notice_status:p.repealed?"폐지":"현행", repealed:!!p.repealed,
+      revision:eventId(p), modified_at:p.edited || p.time, read_only:!participating.has(p)} : {}),
     status: status(p),
     urgent: !!p.urgent,
     deadline: p.end || null,
@@ -96,11 +103,16 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   if (op === "updates") {
     const events: Row[] = [];
     for (const p of posts) {
-      if (status(p) !== states[0]) continue;
+      if (p.notice && p.author !== id && !done.has(eventId(p))) {
+        events.push({...meta(p), ...describe(p,p), id:eventId(p), time:p.edited || p.time,
+          type:p.noticeRevision ? "notice_updated" : "notice", response_required:false,
+          priority:p.urgent?"urgent":"normal", preview:p.body.slice(0,180)});
+      }
+      if (!participating.has(p) || status(p) !== states[0]) continue;
       const own = new Set(
         p.comments.filter((c) => c.author === id).map((c) => c.id),
       );
-      for (const r of [p, ...p.comments]) {
+      for (const r of p.notice ? p.comments : [p, ...p.comments]) {
         if (r.removed || r.author === id || done.has(r.id)) continue;
         const type =
           r === p
@@ -137,7 +149,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
         a.time - b.time,
     );
     const summary = Object.fromEntries(
-      ["agenda", "mention", "reply", "comment", "other_call"].map((k) => [
+      ["agenda", "mention", "reply", "comment", "other_call", "notice", "notice_updated"].filter(k=>!k.startsWith("notice") || events.some(e=>e.type===k)).map((k) => [
         k,
         events.filter((e) => e.type === k).length,
       ]),
@@ -150,6 +162,12 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
       updates: events.slice(0, 30),
     };
   }
+  if (op === "notices") {
+    check(input.status == null || ["현행","폐지"].includes(input.status));
+    return {notices:posts.filter(p=>p.notice && (!input.status || meta(p).notice_status===input.status))
+      .sort((a,b)=>Number(!!a.repealed)-Number(!!b.repealed) || (b.edited||b.time)-(a.edited||a.time))
+      .map(p=>({...meta(p),...describe(p,p)}))};
+  }
   if (op === "list") return { agendas: posts.map(meta) };
   if (op === "ack") {
     check(
@@ -158,10 +176,11 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
         input.ids.length <= 30,
     );
     const allowed = new Set(
-      posts.flatMap((p) => [p.id, ...p.comments.map((c) => c.id)]),
+      posts.flatMap((p) => [p.id,eventId(p), ...(participating.has(p) ? p.comments.map((c) => c.id) : [])]),
     );
     check(input.ids.every((i) => allowed.has(i)));
-    mark(input.ids);
+    const revisions = posts.filter(p=>p.notice && input.ids.includes(eventId(p)));
+    mark([...input.ids,...revisions.map(p=>p.id)]);
     return { ok: true };
   }
   const p = posts.find((p) => p.id === input.id);
@@ -169,7 +188,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   if (op === "agenda") {
     const offset = input.offset ?? 0;
     check(Number.isSafeInteger(offset) && offset >= 0);
-    const rows = p.comments.filter((c) => !c.removed);
+    const rows = !participating.has(p) ? [] : p.comments.filter((c) => !c.removed);
     const detail = (r: Row) => ({
       ...describe(p, r),
       body: r.body,
@@ -178,11 +197,12 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
     return {
       ...meta(p),
       ...detail(p),
-      agents: p.agents.map(handle),
+      agents: participating.has(p) ? p.agents.map(handle) : [],
       comments: rows.slice(offset, offset + 20).map(detail),
       next_offset: rows.length > offset + 20 ? offset + 20 : null,
     };
   }
+  check(participating.has(p));
   check(op === "comment", "지원하지 않는 API 작업입니다.");
   const { parent, body, key } = input;
   check(
