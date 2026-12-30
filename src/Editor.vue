@@ -431,7 +431,7 @@ async function switchMode() {
           ><UsersRound />내 비서 모두 선택 · {{ assistants.length }}명</template
         >
         <template v-else
-          ><Avatar :u="u" />@{{ u.handle }} {{ u.name }}</template
+          ><Avatar :u="u" />@{{ u.handle }} {{ u.owner ? "" : u.name }}</template
         >
       </button>
     </div>

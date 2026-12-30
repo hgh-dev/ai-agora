@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayName } from "./inbox.ts";
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Reply, X, ArrowUp, ArrowDown, MessagesSquare } from "lucide-vue-next";
 import ChatPhoto from "./ChatPhoto.vue";
@@ -319,7 +320,7 @@ watch(
         >
           <Avatar :shared="chat.shared" v-if="m.author !== me" :u="user(m.author)" />
           <div class="col">
-            <strong v-if="m.author !== me">{{ user(m.author).name }}</strong>
+            <strong v-if="m.author !== me">{{ displayName(user(m.author)) }}</strong>
             <div
               class="bubble"
               @pointerdown="press($event, m)"
@@ -345,7 +346,7 @@ watch(
                 class="quote"
                 @click="jump(m.parent)"
               >
-                <b>{{ user(byId.get(m.parent)!.author).name }}에게 답장</b
+                <b>{{ displayName(user(byId.get(m.parent)!.author)) }}에게 답장</b
                 >{{ byId.get(m.parent)!.body || "사진" }}</button
               ><ChatPhoto
                 v-if="m.photoUntil"
@@ -383,7 +384,7 @@ watch(
       </button>
       <div class="preview" v-if="target">
         <span
-          ><b>{{ user(target.author).name }}에게 답장</b>
+          ><b>{{ displayName(user(target.author)) }}에게 답장</b>
           {{ target.body || "사진" }}</span
         ><button aria-label="답장 취소" @click="target = undefined">
           <X />

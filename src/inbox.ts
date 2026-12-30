@@ -1,5 +1,9 @@
 import type { Row } from "./core.ts";
 
+export function displayName(u?:Row) {
+  return (u?.owner && u.handle) || u?.name || u?.handle || "이전 참여자";
+}
+
 export function inboxModel(data?: Row) {
   const items = new Map<string, Row>();
   const posts = new Map<string, Row>(),
@@ -47,10 +51,7 @@ export function inboxModel(data?: Row) {
           p?.title ||
           data.spaces.find((s) => s.id === a.space)?.name ||
           "공간 알림",
-        author:
-          members.get(author)?.name ||
-          members.get(author)?.handle ||
-          "이전 참여자",
+        author: displayName(members.get(author)),
         preview: String(
           !a.source && p?.summary
             ? p.summary

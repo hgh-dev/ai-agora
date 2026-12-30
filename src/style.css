@@ -1164,8 +1164,8 @@ html { scroll-padding-top: 80px; }
 .thread {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 clamp(14px,3vw,26px);overflow-wrap:anywhere}
 .thread .comment {padding-block:16px}
 .targetComment {background:var(--soft)}
-.threadNav {gap:4px}
-.sheetTitle .threadNav button {width:40px;height:40px;color:var(--purple);background:var(--soft);border-radius:50%}
+.commentSheet > .threadNav {flex:none;gap:6px;padding:3px max(14px,env(safe-area-inset-left));border-top:1px solid var(--border)}
+.commentSheet .threadNav button {width:40px;height:40px;color:var(--purple);background:var(--soft);border-radius:50%}
 .thread>p{width:100%;text-align:center;color:var(--sub);padding:24px 0}
 .composer {flex:none;gap:6px;padding:8px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--border);max-height:55%;overflow:auto;overscroll-behavior:contain}
 .composer .editor {flex:none}

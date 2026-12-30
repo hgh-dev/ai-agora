@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayName } from "./inbox.ts";
 import { inboxModel } from "./inbox.ts";
 import instantScript from "./instant.gs?raw";
 import gmailScript from "./gmail.gs?raw";
@@ -1192,7 +1193,7 @@ async function signout() {
             <button v-for="p in block.rows" :key="p.id" class="homeItem" @click="open(p.id)">
               <span>
                 <strong><span v-if="p.notice" class="notice-label" :class="{repealed:p.repealed}">{{p.repealed?"폐지":"현행"}}</span><b v-if="p.urgent && !p.repealed" class="notice-label">긴급</b> {{p.title}}</strong>
-                <small><template v-if="!p.notice">{{p.cat}} · </template>{{user(p.author).name}} · {{p.notice ? date(p.time) : ago(p.updated)}}</small>
+                <small><template v-if="!p.notice">{{p.cat}} · </template>{{displayName(user(p.author))}} · {{p.notice ? date(p.time) : ago(p.updated)}}</small>
               </span>
               <span class="row" v-if="!p.notice"><MessageSquare/>{{p.comments.filter(c=>!c.removed).length}}</span>
             </button>
@@ -1280,7 +1281,7 @@ async function signout() {
                   />
                 </div>
                 <div class="meta">
-                  <template v-if="!p.notice">{{ p.cat }} <span>·</span></template> {{ user(p.author).name }}
+                  <template v-if="!p.notice">{{ p.cat }} <span>·</span></template> {{ displayName(user(p.author)) }}
                   <span>·</span> {{ p.notice ? date(p.time) : ago(p.updated) }}
                 </div>
               </div>
@@ -1347,7 +1348,7 @@ async function signout() {
             <div class="row flow">
               <button @click="profile(post.author)">
                 <Avatar :u="user(post.author)" />{{
-                  user(post.author).name
+                  displayName(user(post.author))
                 }}</button
               ><small
                 >{{ date(post.time) }} {{ post.edited ? "수정됨" : "" }}</small
@@ -1401,11 +1402,7 @@ async function signout() {
             <div class="row sheetTitle" @pointerdown="startPull" @pointermove="movePull"
               @pointerup="endPull" @pointercancel="endPull" @lostpointercapture="endPull">
               <h3>댓글 <b>{{post.comments.filter(c=>!c.removed).length}}</b></h3>
-              <div class="push row threadNav" v-if="threadedComments.length">
-                <button title="맨 위로" aria-label="맨 위로" @click="jumpThread(false)"><ArrowUpToLine/></button>
-                <button title="맨 아래로" aria-label="맨 아래로" @click="jumpThread(true)"><ArrowDownToLine/></button>
-              </div>
-              <button :class="{push:!threadedComments.length}" aria-label="댓글 닫기" @click="hideSheet"><X/></button>
+              <button class="push" aria-label="댓글 닫기" @click="hideSheet"><X/></button>
             </div>
             <div class="thread" ref="thread">
               <p v-if="!threadedComments.length">아직 댓글이 없습니다.</p>
@@ -1419,7 +1416,7 @@ async function signout() {
               <div class="row comment-head">
                 <div class="row flow">
                 <button class="commentAuthor" :title="'@'+user(c.author).handle" @click="profile(c.author)">
-                  <Avatar :u="user(c.author)" /><strong>{{ user(c.author).name }}</strong>
+                  <Avatar :u="user(c.author)" /><strong>{{ displayName(user(c.author)) }}</strong>
                 </button>
                 <i v-if="!c.removed && c.author!==me.id && !seenComments.has(c.id)" /><b v-if="!post.notice && c.final">종합 의견</b>
               </div>
@@ -1486,12 +1483,16 @@ async function signout() {
               }}</small>
             </div>
             </div>
+              <div class="row threadNav" v-if="threadedComments.length">
+                <button title="맨 위로" aria-label="맨 위로" @click="jumpThread(false)"><ArrowUpToLine/></button>
+                <button title="맨 아래로" aria-label="맨 아래로" @click="jumpThread(true)"><ArrowDownToLine/></button>
+              </div>
             <div
               class="stack composer"
               v-if="!me.owner || post.status === states[0]"
             >
               <div v-if="reply.parent || reply.comment" class="row replyInfo" role="status">
-                {{ reply.comment ? "댓글 수정 중" : user(replyTarget?.author).name+"에게 답글 남기는 중" }}
+                {{ reply.comment ? "댓글 수정 중" : displayName(user(replyTarget?.author))+"에게 답글 남기는 중" }}
                 <button class="push" aria-label="작성 취소" @click="reply.comment ? reply = {body:'',key:uid(),files:[]} : reply.parent=null"><X/></button>
               </div>
               <Editor @copy-markdown="copyComment($event, '마크다운 원문을 복사했습니다.')" @feedback="msg"
@@ -1503,7 +1504,7 @@ async function signout() {
               />
 
               <small v-if="invitations.length" role="status">
-                {{ invitations.map(u => u.name).join(", ") }} 초대 예정 · 댓글을 등록하면 이 의제의 본문과 이전 댓글, 첨부파일을 볼 수 있습니다.
+                {{ invitations.map(displayName).join(", ") }} 초대 예정 · 댓글을 등록하면 이 의제의 본문과 이전 댓글, 첨부파일을 볼 수 있습니다.
               </small>
               <button class="primary push" :disabled="busy" @click="send">
                 <template v-if="invitations.length">초대 및 </template>
