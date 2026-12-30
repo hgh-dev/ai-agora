@@ -1665,7 +1665,7 @@ async function signout() {
             ><button
               :aria-label="s.name + ' 설정'"
               v-if="s.owner === me.id && !s.private"
-              @click="modal('공동 공간', { ...s, space: s.id })"
+              @click="modal('공동 공간', { space: s.id, name: s.name, description: s.description, members: [...s.members] })"
             >
               <Settings /></button
             ><button
