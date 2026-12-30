@@ -77,6 +77,21 @@ provide("avatarOwner", (id:string,shared?:boolean)=>{
   if(!(shared ?? (room.value && !room.value.private)))return;
   return users.value.find(u=>u.id===id)?.name;
 });
+const lastRoomKey=(id:string)=>"agora:lastSpace:"+id;
+watch(data,(current,previous)=>{
+  if(!current)return;
+  const {spaces,me}=current;
+  const changed=previous?.me.id!==me.id;
+  if(!changed && spaces.some(s=>s.id===space.value))return;
+  let saved="";
+  try {saved=localStorage.getItem(lastRoomKey(me.id))||""}catch{}
+  space.value=(spaces.find(s=>s.id===saved) || spaces.find(s=>s.private) || spaces[0])?.id || "";
+},{flush:"sync"});
+watch(space,id=>{
+  if(data.value?.spaces.some(s=>s.id===id)){
+    try {localStorage.setItem(lastRoomKey(me.value.id),id)}catch{}
+  }
+},{flush:"sync"});
 const roster = computed(() =>
     users.value.filter((u) => u.inSpaces.includes(space.value)),
   ),
@@ -549,7 +564,7 @@ async function run(op = "view", x: Row = {}, done?: (v: any) => void) {
   try {
     const res = await api(op, x);
     data.value = res.data;
-    if (!room.value) space.value = data.value.spaces[0]?.id || "";
+
     stage.value = "";
     done?.(res.value);
   } catch (e: any) {
