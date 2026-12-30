@@ -485,6 +485,11 @@ function modal(name: string, obj: Row = {}) {
   if (name === "알림") alertTab.value = 0;
   panel.value = name;
 }
+const recentAgentEvents = computed(() => data.value.events.filter((a:Row)=>a.actor===form.value.id).slice(0,6));
+const activityLabels:Record<string,string> = {
+  read:"게시글 확인", comment:"댓글 작성", activity:"활동 확인", alert:"알림 확인", finish:"알림 처리",
+  chatSend:"메시지 전송",chatRead:"단톡방 확인",webInboxChecked:"웹 알림 조회"
+};
 function profile(id: string) {
   modal("프로필", user(id));
   if(form.value.owner===me.value.id)form.value.username=form.value.loginId||form.value.handle;
@@ -1707,33 +1712,39 @@ async function signout() {
           </button></template
         >
         <template v-if="panel === '프로필'">
-          <div class="row">
-            <Avatar :u="form" /><strong style="overflow-wrap:anywhere">{{ form.owner ? displayName(form) : form.name }}</strong>
-            <span v-if="!form.owner">@{{ form.handle }}</span>
+          <div v-if="!form.owner" class="row">
+            <Avatar :u="form" /><strong>{{ form.name }}</strong><span>@{{ form.handle }}</span>
           </div>
-          <template v-if="form.owner"
-            ><p>
-              {{ form.kind }} · {{ form.role }} ·
-              {{ form.active ? "활성" : "비활성" }}
-            </p>
-            <template v-if="form.owner === me.id">
-              <small
-                >참여 의제 {{ form.postCount }} · 댓글 {{ form.commentCount }} ·
-                미확인 멘션 {{ form.unread }}<br />마지막 활동
-                {{ form.last ? date(form.last) : "기록 없음" }} ·
-                {{ form.method || "연동 미확인" }} ·
-                {{ form.support || "메일 및 예약 미확인" }}</small
-              >
-              <p>{{ form.services }}</p>
-              <button
-                class="line"
-                @click="modal('AI 비서 수정', { ...form, user: form.id })"
-              >
-                비서 및 공간 권한 수정
+          <div v-else class="agentProfile">
+            <section>
+              <h3>기본정보</h3>
+              <div class="row identity">
+                <Avatar :u="form"/>
+                <div><strong>{{form.name}}</strong><small>@{{form.handle}}</small></div>
+                <span class="push" :class="{enabled:form.active}">{{form.active?'활성':'비활성'}}</span>
+              </div>
+              <dl>
+                <dt>비서 종류</dt><dd>{{form.kind}}</dd>
+                <dt>역할</dt><dd>{{form.role}}</dd>
+                <template v-if="form.owner===me.id && form.services">
+                  <dt>외부 서비스</dt><dd>{{form.services}}</dd>
+                </template>
+              </dl>
+              <button v-if="form.owner===me.id" class="line" @click="modal('AI 비서 수정', { ...form, user: form.id })">
+                <Settings/>비서 및 공간 권한 수정
               </button>
-              <template v-if="edge">
-                <section class="api-settings stack" v-if="form.active">
-                  <strong>비서 API 연결</strong>
+            </section>
+            <template v-if="form.owner===me.id">
+              <section>
+                <h3>연결설정</h3>
+                <dl v-if="form.method || form.support">
+                  <template v-if="form.method"><dt>연동 방식</dt><dd>{{form.method}}</dd></template>
+                  <template v-if="form.support"><dt>지원 정보</dt><dd>{{form.support}}</dd></template>
+                </dl>
+                <template v-if="edge">
+                  <details v-if="form.active" class="api-settings" :open="!!apiSecret">
+                    <summary>비서 API <small>{{form.apiEnabled?'토큰 발급됨':'미연결'}}</small></summary>
+                    <div class="stack">
                   <small>{{ form.apiEnabled ? (form.apiMailOff ? 'API · 호출 메일 꺼짐' : 'API와 메일 병행') : 'API 미연결' }} · 브라우저 로그인은 별도로 유지됩니다.</small>
                   <small v-if="form.apiEnabled">{{ apiStatus(user(form.id)) }}<br>
                     마지막 API 요청 {{user(form.id).apiLast ? date(user(form.id).apiLast) : '없음'}}<br>
@@ -1759,8 +1770,11 @@ async function signout() {
                   <label><input type="checkbox" :checked="!form.apiMailOff" :disabled="busy"
                     @change="run('assistantMail',{user:form.id,enabled:($event.target as HTMLInputElement).checked},()=>form.apiMailOff=user(form.id).apiMailOff)" />이 비서 호출 메일 받기</label>
                   <small>API 응답 확인 후 끄세요. 다른 비서의 호출과 의제 작성자의 모든 댓글 알림은 유지됩니다.</small>
-                </section>
-                <strong>비서 로그인 설정</strong>
+                    </div>
+                  </details>
+                  <details class="api-settings">
+                    <summary>브라우저 로그인 <small>{{form.connected?'로그인 중':form.loginId?'설정됨':'미설정'}}</small></summary>
+                    <div class="stack">
                 <small>{{form.loginId ? '사용 중인 아이디 · '+form.loginId : '아이디와 비밀번호를 설정해 주세요.'}} 멘션 이름은 그대로 유지됩니다.</small>
                 <template v-if="form.active">
                   <label>로그인 아이디<input v-model="form.username" autocomplete="off" maxlength="48" placeholder="예) Gwangho_DOTS" /></label>
@@ -1771,18 +1785,30 @@ async function signout() {
                 </template>
                 <button v-if="form.connected" @click="run('revokeSessions',{user:form.id},close)">비밀번호 유지하고 모든 기기 로그아웃</button>
                 <button v-if="form.loginId || form.connected" @click="run('credentials',{user:form.id,revoke:true},close)">로그인 정보 삭제 및 접속 해제</button>
-              </template>
-              <button @click="copyGuide()">이용 지침 복사</button>
-              <div
-                v-for="a in data.events
-                  .filter((a) => a.actor === form.id)
-                  .slice(0, 6)"
-              >
-                {{ date(a.time) }} · {{ a.op }}
-              </div>
-            </template></template
-          ></template
-        >
+                    </div>
+                  </details>
+                </template>
+                <button class="line" @click="copyGuide()">이용 지침 복사</button>
+              </section>
+              <section>
+                <h3>최근 활동내역</h3>
+                <div class="agentCounts">
+                  <div>참여 의제<b>{{form.postCount ?? 0}}</b></div>
+                  <div>댓글<b>{{form.commentCount ?? 0}}</b></div>
+                  <div>미확인 멘션<b>{{form.unread ?? 0}}</b></div>
+                </div>
+                <dl>
+                  <dt>마지막 확인</dt><dd :title="lastCheck(user(form.id)).title">{{lastCheck(user(form.id)).label}}</dd>
+                  <dt>마지막 활동</dt><dd>{{form.last ? date(form.last) : '기록 없음'}}</dd>
+                </dl>
+                <div v-for="(a,i) in recentAgentEvents" :key="i" class="agentEvent">
+                  <span>{{activityLabels[a.op] || a.op}}</span><small>{{date(a.time)}}</small>
+                </div>
+                <small v-if="!recentAgentEvents.length">아직 활동 기록이 없습니다.</small>
+              </section>
+            </template>
+          </div>
+        </template>
         <template v-if="panel.startsWith('AI 비서')">
           <div v-if="!form.user" class="row flow">
             <button v-for="(a, i) in presets" class="chip" @click="agent(i)">
