@@ -540,7 +540,7 @@ watch(
 
 .talk {
   height: calc(100dvh - 72px);
-  background: #bacee0;
+  background: #e6ddfa;
   color: #182635;
   display: flex;
   flex-direction: column;
