@@ -2,7 +2,7 @@
 import { inboxModel } from "./inbox.ts";
 import instantScript from "./instant.gs?raw";
 import gmailScript from "./gmail.gs?raw";
-import { ref, computed, watchEffect, watch, nextTick, onMounted } from "vue";
+import { provide, ref, computed, watchEffect, watch, nextTick, onMounted } from "vue";
 import {
   LayoutGrid,
   Bookmark,
@@ -73,6 +73,10 @@ const data = ref<any>(),
       name: "이전 참여자",
       handle: "-",
     };
+provide("avatarOwner", (id:string,shared?:boolean)=>{
+  if(!(shared ?? (room.value && !room.value.private)))return;
+  return users.value.find(u=>u.id===id)?.name;
+});
 const roster = computed(() =>
     users.value.filter((u) => u.inSpaces.includes(space.value)),
   ),

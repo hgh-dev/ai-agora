@@ -286,7 +286,7 @@ watch(
       @pointerup="$emit('end',$event)" @pointercancel="$emit('end',$event)" @lostpointercapture="$emit('end',$event)">
       <strong :title="chat.name">{{chat.shared?chat.name+" 단톡방":"개인 단톡방"}}</strong> 참여자 {{ chat.members.length }}명
       <div class="faces">
-        <Avatar v-for="id in chat.members" :key="id" :u="user(id)" />
+        <Avatar :shared="chat.shared" v-for="id in chat.members" :key="id" :u="user(id)" />
       </div>
       <button v-if="chat.canReset" aria-label="단톡방 메뉴" @click="options">
         <EllipsisVertical />
@@ -317,7 +317,7 @@ watch(
           :id="'msg-' + m.id"
           :data-unread="m.unread ? m.id : undefined"
         >
-          <Avatar v-if="m.author !== me" :u="user(m.author)" />
+          <Avatar :shared="chat.shared" v-if="m.author !== me" :u="user(m.author)" />
           <div class="col">
             <strong v-if="m.author !== me">{{ user(m.author).name }}</strong>
             <div
@@ -570,6 +570,7 @@ form,
   font-size: 14px;
 }
 .faces {
+  padding:3px;
   margin-left: auto;
   gap: 0;
   overflow: hidden;
