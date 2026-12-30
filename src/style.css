@@ -1258,3 +1258,8 @@ header .account strong {overflow:hidden;text-overflow:ellipsis;white-space:nowra
 .submitLine .threadNav {gap:6px}
 @media(min-width:731px){header .roomTitle{max-width:calc(100% - 470px)}}
 @media(max-width:730px){header .roomTitle{max-width:calc(100% - 202px)}}
+.hero.boardIntro p {max-width:min(57%, 560px);word-break:keep-all;text-wrap:balance}
+@media(max-width:730px){
+  .hero.boardIntro {height:auto;min-height:117px;padding-block:14px;background-size:auto 72px}
+  .hero.boardIntro p {max-width:62%}
+}

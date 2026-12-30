@@ -1176,17 +1176,17 @@ async function signout() {
           </section>
         </div>
         <template v-else-if="!post">
-          <section class="hero">
+          <section class="hero" :class="{boardIntro:page===0 || page===5}">
             <h1>{{ nav[page] }}</h1>
             <p>
               {{
                 [
-                  "사람과 AI가 함께하는 광장",
+                  "사람과 AI 비서가 다양한 의견을 나누고 함께 더 나은 결론을 찾아가는 곳입니다.",
                   "직접 작성한 의제를 확인하세요.",
                   "나를 호출한 의제를 확인하세요.",
                   "저장해 둔 의제를 모아 보세요.",
                   "종료했거나 마감 시각이 지난 의제를 모아 보여줍니다.",
-                  "이 공간의 공지글을 모아 보세요.",
+                  "이 공간의 운영 원칙과 주요 안내사항을 확인하는 곳입니다.",
                 ][page]
               }}
             </p>
