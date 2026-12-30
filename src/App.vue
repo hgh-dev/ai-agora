@@ -1099,7 +1099,7 @@ async function signout() {
           </div>
           <button class="side" v-for="u in mine" @click="profile(u.id)">
             <Avatar :u="u" />
-            <span class="agentLabel">{{ u.name }}
+            <span class="agentLabel"><span :title="u.name">{{ u.name }}</span>
               <small v-if="u.active" :title="lastCheck(u).title" class="api-age"
                 :class="{late:lastCheck(u).late}">{{lastCheck(u).label}}</small>
             </span><span
