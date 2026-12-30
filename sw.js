@@ -11,6 +11,9 @@ self.addEventListener("push", event => {
       icon: new URL("192.png", self.registration.scope).href,
       badge: new URL("notification.png", self.registration.scope).href,
       tag: "agora-unread",
+      renotify: true,
+      silent: false,
+      vibrate: [180, 100, 180],
     })];
     if (self.navigator.setAppBadge) tasks.push(self.navigator.setAppBadge(count));
     const windows = await self.clients.matchAll({type:"window"});
