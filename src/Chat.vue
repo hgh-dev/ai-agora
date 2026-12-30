@@ -414,7 +414,7 @@ watch(
     <div class="foot">
       <div v-if="matches.length" class="mentionChoices">
         <button v-for="id in matches" :key="id" @mousedown.prevent @click="mention(id)">
-          <Avatar :shared="chat.shared" :u="user(id)"/>@{{user(id).handle}}
+          <Avatar :shared="chat.shared" :u="user(id)"/>{{user(id).owner ? displayName(user(id)) : "@"+user(id).handle}}
         </button>
       </div>
       <button v-if="away" class="down" aria-label="최신 메시지" @click="bottom">
@@ -501,7 +501,7 @@ watch(
       <div v-if="mode==='participants'" class="chatActions participants">
         <strong>참여자 {{chat.members.length}}명</strong><p>선택하면 메시지에 멘션이 추가됩니다.</p>
         <button v-for="id in chat.members" :key="id" @click="mention(id)">
-          <Avatar :shared="chat.shared" :u="user(id)"/>@{{user(id).handle}}
+          <Avatar :shared="chat.shared" :u="user(id)"/>{{user(id).owner ? displayName(user(id)) : "@"+user(id).handle}}
         </button>
         <button @click="removal?.close()">닫기</button>
       </div>

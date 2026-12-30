@@ -1,7 +1,8 @@
 import type { Row } from "./core.ts";
 
 export function displayName(u?:Row) {
-  return (u?.owner && u.handle) || u?.name || u?.handle || "이전 참여자";
+  if (u?.owner && u.handle) return u.name?.trim() ? `${u.name.trim()}(@${u.handle})` : u.handle;
+  return u?.name || u?.handle || "이전 참여자";
 }
 
 export function inboxModel(data?: Row) {

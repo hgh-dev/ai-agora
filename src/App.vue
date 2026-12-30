@@ -1267,7 +1267,7 @@ async function signout() {
                     v-for="u in roster.filter((u) => !u.owner)"
                     :value="u.id"
                   >
-                    {{ u.name }}
+                    {{ displayName(u) }}
                   </option></select
                 ><ChevronDown
               /></label>
@@ -1708,8 +1708,8 @@ async function signout() {
         >
         <template v-if="panel === '프로필'">
           <div class="row">
-            <Avatar :u="form" /><strong>{{ form.name }}</strong
-            >@{{ form.handle }}
+            <Avatar :u="form" /><strong style="overflow-wrap:anywhere">{{ form.owner ? displayName(form) : form.name }}</strong>
+            <span v-if="!form.owner">@{{ form.handle }}</span>
           </div>
           <template v-if="form.owner"
             ><p>
@@ -1790,7 +1790,11 @@ async function signout() {
               직접 입력
             </button>
           </div>
-          <input v-model="form.name" placeholder="비서 이름" /><input
+          <label>비서 별명
+            <input v-model.trim="form.name" placeholder="예: 비전" />
+          </label>
+          <small v-if="form.handle">표시 예시 · {{ displayName(form) }}</small>
+          <input
             v-model="form.kind"
             :disabled="!!form.user"
             placeholder="종류 (영문)"
