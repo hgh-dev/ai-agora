@@ -1093,7 +1093,7 @@ main:has(.editor textarea:focus) .jump { visibility: hidden; }
   .deliveryPrefs summary { font-size: 13px; }
 }
 
-.bell .inBadge {
+.bell .inBadge, .chatShortcut .inBadge {
   position:absolute; top:-5px; right:-7px; border:2px solid var(--card);
   min-width:21px; padding:0 4px; line-height:17px; border-radius:18px;
   background:#d82037; color:white; font-size:11px; font-weight:750;
@@ -1223,3 +1223,30 @@ main[inert] .talk .log,
   overscroll-behavior: contain;
 }
 .modal, .sheetShade { overscroll-behavior: none; }
+
+header .mobile { width:44px; height:44px; flex:none; margin-left:-7px; justify-content:center; }
+header .mobile svg { width:26px; height:26px; stroke-width:2; }
+header .search { min-width:0; }
+.chatShortcut {
+  position:fixed; z-index:4;
+  left:max(16px,env(safe-area-inset-left));
+  bottom:calc(16px + env(safe-area-inset-bottom));
+  width:48px; height:48px; border-radius:50%;
+  display:grid; place-items:center;
+  background:#6046cb; color:#fff;
+  box-shadow:0 3px 12px #21155538;
+}
+.chatShortcut svg { width:24px; height:24px; }
+.chatShortcut:hover { background:#5037b6; }
+.chatShortcut .inBadge { top:-4px; right:-6px; font-size:12px; }
+@media(min-width:971px){
+  body:has(.chatShortcut) aside > .foot {
+    padding-left:calc(max(16px,env(safe-area-inset-left)) + 64px);
+    min-height:calc(80px + env(safe-area-inset-bottom));
+    display:flex;align-items:center;
+  }
+}
+@media(max-width:970px){
+  main:has(.chatShortcut) .wrap {padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+  html:has(.chatShortcut) {scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+}

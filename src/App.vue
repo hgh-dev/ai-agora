@@ -1074,7 +1074,7 @@ async function signout() {
     </aside>
     <main :inert="drawer || sheet || !!panel">
       <header class="row">
-        <button class="mobile" @click="drawer = true"><Menu /></button>
+        <button class="mobile" aria-label="메뉴 열기" @click="drawer = true"><Menu /></button>
         <div class="row crumbs">
           <House />{{ room?.name }}<ChevronRight />
           <strong>{{ nav[page] }}</strong>
@@ -1444,6 +1444,12 @@ async function signout() {
         </template>
       </div>
       <div class="empty" v-else>허용된 공간이 없습니다.</div>
+      <button v-if="data.chat && (page!==7 || post) && !drawer && !panel && !sheet"
+        class="chatShortcut" title="단톡방 바로가기"
+        :aria-label="'단톡방 바로가기, 안 읽은 메시지 '+chatCount+'건'" @click="home(7)">
+        <MessageSquare aria-hidden="true"/>
+        <b v-if="chatCount" class="inBadge" aria-hidden="true">{{chatCount}}</b>
+      </button>
       <ScrollButtons v-if="post && !panel && !drawer && !commentMenu" />
     </main>
     <div v-if="panel" class="veil modal" @click.self="close">
