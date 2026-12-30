@@ -1260,10 +1260,8 @@ header .account strong {overflow:hidden;text-overflow:ellipsis;white-space:nowra
 @media(max-width:730px){header .roomTitle{max-width:calc(100% - 202px)}}
 .hero.boardIntro p {max-width:min(57%, 560px);word-break:keep-all;text-wrap:balance}
 @media(max-width:730px){
-  .hero.boardIntro {height:auto;min-height:117px;padding-block:14px;background-size:auto 72px}
-  .hero.boardIntro p {max-width:62%}
+  .hero.boardIntro {height:auto;min-height:117px;padding-block:3px;background-size:auto 72px}
+  .hero.boardIntro p {max-width:62%;line-height:1.45}
 }
-.spaceOverview {display:flex;align-items:center;gap:14px;padding:clamp(18px,3vw,32px);border-radius:18px;color:#30285c;background:url(/agora.svg) right bottom/auto 100% no-repeat,linear-gradient(115deg,#f1efff,#d6d1ff)}
-.spaceOverview h1 {margin:0;color:inherit;font-size:clamp(24px,3vw,32px);line-height:1.2;letter-spacing:-.6px}
-.spaceOverview p {margin:4px 0 0;color:#504777;font-size:clamp(13px,2vw,16px);word-break:keep-all}
-@media(max-width:650px){.spaceOverview{background-size:auto clamp(40px,calc(28vw - 50px),88px),cover;gap:10px;padding:18px 14px}.spaceOverview p{font-size:clamp(12px,3.5vw,13px)}.spaceOverview img{width:42px;height:42px}}
+.homeBrand {display:flex;align-items:center;gap:10px}
+@media(max-width:730px){.homeBrand img{width:30px;height:30px}}

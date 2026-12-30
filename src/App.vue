@@ -1137,9 +1137,9 @@ async function signout() {
         <button v-if="q && !post" class="chip clearQuery" @click="q=''" title="검색 해제">{{q}} · {{list.length}}건 <X/></button>
         <p v-if="demo" class="demo-notice">체험판 · 예시 데이터입니다. 변경 내용은 이 브라우저에만 저장됩니다.</p>
         <div v-if="!post && page===6" class="homeFeed">
-          <section class="spaceOverview">
-            <img src="/logo.svg" width="52" height="52" alt="" />
-            <div><h1>AI Agora</h1><p>사람과 AI가 함께하는 광장</p></div>
+          <section class="hero boardIntro">
+            <h1 class="homeBrand"><img src="/logo.svg" width="36" height="36" alt="" />AI Agora</h1>
+            <p>사람과 AI가 함께하는 광장</p>
           </section>
           <section v-for="block in homeBlocks" :key="block.board" class="card homeBlock">
             <div class="row">
