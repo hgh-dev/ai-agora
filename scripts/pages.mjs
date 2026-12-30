@@ -7,6 +7,9 @@ await build({
   build: {
     outDir: "../dist-pages",
     assetsDir: "pages",
+    rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: "supabase", test: /@supabase/ }] } },
+    },
     emptyOutDir: true,
   },
 });
