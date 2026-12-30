@@ -50,8 +50,7 @@ import {
   NotebookPen,
   RefreshCw,
 } from "lucide-vue-next";
-import { marked } from "marked";
-import DOMPurify from "dompurify";
+import {safeHtml} from "./format";
 import { listenComments, api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
 import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
 import { badge, supported, subscribed, changing, inspectDevice, disableDevice, toggleDevice } from "./badge";
@@ -283,7 +282,7 @@ function centerComment(id:string) {
   if(el && thread.value) el.scrollIntoView({block:el.offsetHeight>thread.value.clientHeight?"start":"center"});
 }
 function focusComposer(id:string) {
-  document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus({preventScroll:true});
+  document.querySelector<HTMLTextAreaElement>(".composer [contenteditable=true], .composer textarea")?.focus({preventScroll:true});
   nextTick(()=>centerComment(id));
 }
 let pull: {id:number,start:number,el:HTMLElement} | undefined;
@@ -694,38 +693,7 @@ function exportPost(p: Row) {
   );
 }
 function md(r: Row) {
-  const html = DOMPurify.sanitize(
-    marked.parse(r.body, { async: false, breaks: true }),
-    {
-      ALLOWED_TAGS: [
-        "a",
-        "p",
-        "h1",
-        "h2",
-        "h3",
-        "strong",
-        "em",
-        "ul",
-        "ol",
-        "li",
-        "code",
-        "pre",
-        "table",
-        "thead",
-        "tr",
-        "th",
-        "td",
-        "tbody",
-        "blockquote",
-        "br",
-        "del",
-        "hr",
-        "img",
-      ],
-      ALLOWED_ATTR: ["href", "src", "alt"],
-      ALLOW_DATA_ATTR: false,
-    },
-  );
+  const html = safeHtml(r.body);
   const t = document.createElement("template");
   t.innerHTML = html;
   const walk = document.createTreeWalker(t.content, NodeFilter.SHOW_TEXT),
@@ -855,7 +823,7 @@ onMounted(async () => {
     if (e.key === "Escape" && commentMenu.value) {commentMenu.value="";return;}
     if (e.key === "Escape") { if(sheet.value && !panel.value) hideSheet(); else close(); }
     if (
-      e.key === "/" && !drawer.value && !sheet.value &&
+      e.key === "/" && !(e.target as HTMLElement)?.isContentEditable && !drawer.value && !sheet.value &&
       !panel.value &&
       !["INPUT", "TEXTAREA"].includes((e.target as any).tagName)
     ) {
@@ -1422,7 +1390,7 @@ async function signout() {
                 <button class="push" aria-label="작성 취소" @click="reply.comment ? reply = {body:'',key:uid(),files:[]} : reply.parent=null"><X/></button>
               </div>
               <Editor @copy-markdown="copyComment($event, '마크다운 원문을 복사했습니다.')" @feedback="msg"
-                v-model="reply.body"
+                compact :key="reply.comment || reply.key || focus" v-model="reply.body"
                 :assistants="commentUsers.filter(u => u.owner === me.id)"
                 :users="commentUsers"
                 :files="reply.files" @remove-file="reply.files.splice($event, 1)"
@@ -1461,7 +1429,18 @@ async function signout() {
           <button class="push" @click="close"><X /></button>
         </div>
         <template v-if="panel === '새 의제' || panel === '의제 수정'">
-          <input v-model="form.title" :placeholder="form.notice ? '공지 제목' : '의제 제목'" maxlength="160" />
+          <input class="postTitle" v-model="form.title" :placeholder="form.notice ? '공지 제목' : '의제 제목'" maxlength="160" />
+          <Editor @copy-markdown="copyComment($event, '마크다운 원문을 복사했습니다.')" @feedback="msg"
+            v-model="form.body"
+            :users="participants"
+            :assistants="eligible.filter(u => u.owner === me.id)"
+
+            :files="form.files" @remove-file="form.files.splice($event, 1)"
+                @upload="upload($event, form)"
+              />
+
+          <details class="postOptions"><summary><Settings/>게시 설정</summary>
+          <div class="stack">
           <div class="row flow">
             <label v-if="form.notice" class="row">공지 상태<select aria-label="공지 상태" v-model="form.repealed"><option :value="false">현행</option><option :value="true">폐지</option></select></label>
             <select v-else v-model="form.cat">
@@ -1472,15 +1451,6 @@ async function signout() {
               <option v-for="s in states">{{ s }}</option>
             </select>
           </div>
-          <Editor @copy-markdown="copyComment($event, '마크다운 원문을 복사했습니다.')" @feedback="msg"
-            v-model="form.body"
-            :users="participants"
-            :assistants="eligible.filter(u => u.owner === me.id)"
-
-            :files="form.files" @remove-file="form.files.splice($event, 1)"
-                @upload="upload($event, form)"
-              />
-
           <template v-if="!room.private">
           <strong>{{ room.name }} · 공개 대상</strong>
           <div class="row flow">
@@ -1534,7 +1504,8 @@ async function signout() {
               >
             </div>
           </details>
-          <div class="row">
+          </div></details>
+          <div class="row postSubmit">
             <small>이 기기에 임시 저장</small
             ><button class="push" @click="localStorageRemove()">
               초안 삭제</button

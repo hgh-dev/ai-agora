@@ -1,174 +1,424 @@
 <script setup lang="ts">
-import { ref, nextTick } from "vue";
+import { ref, computed, watch, nextTick } from "vue";
+import { useEditor, EditorContent } from "@tiptap/vue-3";
+import StarterKit from "@tiptap/starter-kit";
+import { TaskList, TaskItem } from "@tiptap/extension-list";
+import { TableKit } from "@tiptap/extension-table";
+import { TextStyle, Color } from "@tiptap/extension-text-style";
+import Highlight from "@tiptap/extension-highlight";
+import Image from "@tiptap/extension-image";
+import { DOMSerializer } from "@tiptap/pm/model";
 import {
-  Copy, ClipboardPaste, UsersRound,
-  Bold,
-  List,
-  Link,
-  Code,
-  Table,
+  Plus,
   AtSign,
+  Image as PhotoIcon,
   Paperclip,
-  Image,
+  Ellipsis,
+  Bold,
+  Italic,
+  Underline,
+  Strikethrough,
+  Heading1,
+  Heading2,
+  Heading3,
+  Pilcrow,
+  List,
+  ListOrdered,
+  ListChecks,
+  Quote,
+  Minus,
+  Link,
+  Table,
+  Code,
+  SquareCode,
+  Undo2,
+  Redo2,
+  RemoveFormatting,
+  IndentIncrease,
+  IndentDecrease,
+  UsersRound,
+  Highlighter,
+  Baseline,
 } from "lucide-vue-next";
+import { markdown, safeHtml } from "./format";
 import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
 const model = defineModel<string>({ required: true });
-const props = defineProps<{ users: any[]; assistants: any[]; files: any[] }>();
-const emit = defineEmits(["copyMarkdown", "feedback", "upload", "includeAssistants", "removeFile"]);
-const el = ref<HTMLTextAreaElement>(),
+const props = defineProps<{
+  users: any[];
+  assistants: any[];
+  files: any[];
+  compact?: boolean;
+}>();
+const emit = defineEmits([
+  "upload",
+  "includeAssistants",
+  "removeFile",
+  "copyMarkdown",
+  "feedback",
+]);
+const source = ref(false),
+  raw = ref<HTMLTextAreaElement>(),
+  expanded = ref(!props.compact),
+  menu = ref(""),
   matches = ref<any[]>([]),
-  index = ref(0);
-function suggest() {
-  const e = el.value!,
-    m = e.value.slice(0, e.selectionStart).match(/@([가-힣\w]*)$/);
-  matches.value = m
-    ? props.users.filter((u) =>
-        [u.handle, u.name, u.kind === "MUSE" ? "메타뮤즈" : ""]
-          .some(value => value?.toLowerCase().includes(m[1].toLowerCase())),
+  index = ref(0),
+  picker = ref<HTMLInputElement>(),
+  pictures = ref<HTMLInputElement>();
+let last = model.value,
+  mentionStart = 0;
+function update(text: string) {
+  last = text;
+  model.value = text;
+}
+const editor = useEditor({
+  extensions: [
+    StarterKit.configure({
+      heading: { levels: [1, 2, 3] },
+      link: { openOnClick: false, defaultProtocol: "https" },
+    }),
+    TableKit,
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    TextStyle,
+    Color,
+    Highlight.configure({ multicolor: true }),
+    Image.configure({ inline: true }),
+  ],
+  content: safeHtml(last || "", true),
+  editorProps: {
+    attributes: {
+      "aria-label": props.compact ? "댓글 내용" : "본문",
+      role: "textbox",
+      "aria-multiline": "true",
+    },
+    handleKeyDown(_, e) {
+      if (e.isComposing || !matches.value.length) return false;
+      const n = matches.value.length;
+      if (e.key === "Enter") choose(matches.value[index.value]);
+      else if (e.key === "Escape") matches.value = [];
+      else if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+        index.value = (index.value + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        nextTick(() =>
+          document
+            .querySelector(".matches .chosen")
+            ?.scrollIntoView({ block: "nearest" }),
+        );
+      } else return false;
+      return true;
+    },
+    handlePaste(_, e) {
+      if (uploadImages(e)) return true;
+      const html = e.clipboardData?.getData("text/html");
+      const text = e.clipboardData?.getData("text/plain");
+      if (html)
+        return editor.value!.commands.insertContent(safeHtml(html, true, true));
+      if (
+        text &&
+        /^(?:#{1,3} |[-*>] |\d+\. |\|.+\||~~~)|\*\*.+?\*\*/m.test(text) &&
+        !editor.value!.isActive("codeBlock")
       )
-    : [];
-  if (
-    m &&
-    props.assistants.length &&
-    (!m[1] || "내비서모두선택".includes(m[1]))
-  ) {
-    matches.value.unshift({ group: true });
-  }
-  index.value = 0;
-}
-async function insert(text: string, end = "", mention = false) {
-  const e = el.value!,
-    a = mention
-      ? e.value.lastIndexOf("@", e.selectionStart - 1)
-      : e.selectionStart,
-    b = e.selectionEnd;
-  model.value =
-    e.value.slice(0, a) +
-    text +
-    e.value.slice(a, b).slice(mention ? b - a : 0) +
-    end +
-    e.value.slice(b);
+        return editor.value!.commands.insertContent(safeHtml(text, true));
+      return false;
+    },
+  },
+  onUpdate({ editor: e }) {
+    update(e.isEmpty ? "" : markdown(e.getHTML()));
+    suggest();
+  },
+  onSelectionUpdate() {
+    suggest();
+  },
+});
+function sync(text: string) {
+  last = text;
+  editor.value?.commands.setContent(safeHtml(text || "", true), {
+    emitUpdate: false,
+  });
   matches.value = [];
-  await nextTick();
-  e.focus();
-  e.setSelectionRange(a + text.length, a + text.length);
-  if (text === "@") suggest();
 }
-function choose(item: any) {
-  if (!item.group) {
-    if (item.owner) emit("includeAssistants", [item.id]);
-    return insert("@" + item.handle + " ", "", true);
-  }
-  const e = el.value!;
-  const start = e.value.lastIndexOf("@", e.selectionStart - 1);
-  if (start < 0) return;
-  const before = e.value.slice(0, start);
-  const rest = before + " " + e.value.slice(e.selectionEnd);
-  const mentioned = new Set(
-    Array.from(rest.matchAll(/(?:^|[^\p{L}\d_])@([\p{L}\d_]+)/gu), (m) =>
-      m[1].toLowerCase(),
-    ),
-  );
-  const names = props.assistants
-    .filter((u) => !mentioned.has(u.handle.toLowerCase()))
-    .map((u) => "@" + u.handle);
-  emit(
-    "includeAssistants",
-    props.assistants.map((u) => u.id),
-  );
-  const space = /[\p{L}\d_]$/u.test(before) ? " " : "";
-  return insert(names.length ? space + names.join(" ") + " " : "", "", true);
-}
-function key(e: KeyboardEvent) {
-  if (e.isComposing || !matches.value.length) return;
-  const n = matches.value.length;
-  if (e.key === "Enter") choose(matches.value[index.value]);
-  else if (e.key === "Escape") matches.value = [];
-  else if (e.key.startsWith("Arrow"))
-    index.value = (index.value + (e.key === "ArrowUp" ? -1 : 1) + n) % n;
-  else return;
-  e.preventDefault();
-  nextTick(() =>
-    el.value?.parentElement
-      ?.querySelector(".chosen")
-      ?.scrollIntoView({ block: "nearest" }),
-  );
-}
-function copyMarkdown() {
-  const e = el.value!;
-  emit("copyMarkdown", e.value.slice(e.selectionStart, e.selectionEnd) || e.value);
-}
-async function pasteMarkdown() {
-  const e = el.value!;
-  const { value, selectionStart, selectionEnd } = e;
-  let text: string;
-  try {
-    text = (await navigator.clipboard.readText()).replace(/\r\n?/g, "\n");
-  } catch {
-    e.focus();
-    emit("feedback", "클립보드를 읽을 수 없습니다. 입력란을 길게 누르거나 Ctrl+V로 붙여넣어 주세요.");
+watch(model, (v) => {
+  if (v !== last && !source.value) sync(v);
+});
+function suggest() {
+  const e = editor.value;
+  if (!e || source.value) return;
+  const { empty, $from } = e.state.selection;
+  const match =
+    empty &&
+    !e.isActive("codeBlock") &&
+    $from.parent
+      .textBetween(0, $from.parentOffset, " ", " ")
+      .match(/@([가-힣\w]*)$/);
+  if (!match) {
+    matches.value = [];
     return;
   }
-  if (!text) return emit("feedback", "클립보드에 붙여넣을 텍스트가 없습니다.");
-  if (el.value !== e || e.value !== value) return emit("feedback", "입력 내용이 바뀌었습니다. 다시 붙여넣어 주세요.");
-  e.focus();
-  e.setRangeText(text, selectionStart, selectionEnd, "end");
-  model.value = e.value;
-  suggest();
+  mentionStart = $from.pos - match[0].length;
+  const term = match[1].toLowerCase();
+  matches.value = props.users.filter((u) =>
+    [u.handle, u.name, u.kind === "MUSE" ? "메타뮤즈" : ""].some((v) =>
+      v?.toLowerCase().includes(term),
+    ),
+  );
+  if (props.assistants.length && "내비서모두선택".includes(term))
+    matches.value.unshift({ group: true });
+  index.value = 0;
 }
-function selectFiles(event: Event) {
-  const input = event.target as HTMLInputElement;
-  if (input.files?.length) emit("upload", Array.from(input.files));
-  input.value = "";
+function choose(item: any) {
+  const e = editor.value!;
+  const people = item.group ? props.assistants : [item];
+  emit(
+    "includeAssistants",
+    people.filter((u) => u.owner).map((u) => u.id),
+  );
+  const existing = new Set(e.getText().match(/@[가-힣\w]+/g) || []);
+  const names = people
+    .map((u) => "@" + u.handle)
+    .filter((n) => !item.group || !existing.has(n));
+  const before = e.state.doc.textBetween(
+    Math.max(0, mentionStart - 1),
+    mentionStart,
+  );
+  const text = (/[가-힣\w]/.test(before) ? " " : "") + names.join(" ") + " ";
+  e.chain()
+    .focus()
+    .insertContentAt({ from: mentionStart, to: e.state.selection.to }, text)
+    .run();
+  matches.value = [];
 }
-function paste(event: ClipboardEvent) {
-  const images = Array.from(event.clipboardData?.files ?? []).filter(f => f.type.startsWith("image/"));
-  if (!images.length) return;
-  event.preventDefault();
-  emit("upload", images);
+function uploadImages(e: ClipboardEvent) {
+  const files = Array.from(e.clipboardData?.files || []).filter((f) =>
+    f.type.startsWith("image/"),
+  );
+  if (!files.length) return false;
+  e.preventDefault();
+  emit("upload", files);
+  return true;
+}
+function upload(e: Event) {
+  const t = e.target as HTMLInputElement;
+  if (t.files?.length) emit("upload", Array.from(t.files));
+  t.value = "";
+  menu.value = "";
+}
+const toggle = (name: string) => {
+  menu.value = menu.value === name ? "" : name;
+};
+function link(image = false) {
+  const e = editor.value!;
+  const url = window
+    .prompt(
+      image ? "이미지 주소" : "링크 주소 · 지우면 연결 해제",
+      image ? "https://" : e.getAttributes("link").href || "https://",
+    )
+    ?.trim();
+  if (url === undefined) return;
+  if (!url && !image)
+    return e.chain().focus().extendMarkRange("link").unsetLink().run();
+  if (!/^https?:\/\/.+/i.test(url) || !URL.canParse(url))
+    return emit("feedback", "http 또는 https 주소를 입력하세요.");
+  if (image) return e.chain().focus().setImage({ src: url }).run();
+  if (e.state.selection.empty && !e.isActive("link"))
+    return e
+      .chain()
+      .focus()
+      .insertContent({
+        type: "text",
+        text: url,
+        marks: [{ type: "link", attrs: { href: url } }],
+      })
+      .run();
+  e.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+}
+const tools = computed(() => {
+  const e = editor.value!;
+  const c = () => e.chain().focus();
+  const items: [any, string, () => unknown, string?, any?][] = [
+    [Bold, "굵게", () => c().toggleBold().run(), "bold"],
+    [Italic, "기울임", () => c().toggleItalic().run(), "italic"],
+    [Underline, "밑줄", () => c().toggleUnderline().run(), "underline"],
+    [Strikethrough, "취소선", () => c().toggleStrike().run(), "strike"],
+    [Baseline, "글자색", () => toggle("color"), "textStyle"],
+    [Highlighter, "형광펜", () => toggle("highlight"), "highlight"],
+    [
+      Heading1,
+      "제목 1",
+      () => c().toggleHeading({ level: 1 }).run(),
+      "heading",
+      { level: 1 },
+    ],
+    [
+      Heading2,
+      "제목 2",
+      () => c().toggleHeading({ level: 2 }).run(),
+      "heading",
+      { level: 2 },
+    ],
+    [
+      Heading3,
+      "제목 3",
+      () => c().toggleHeading({ level: 3 }).run(),
+      "heading",
+      { level: 3 },
+    ],
+    [Pilcrow, "본문", () => c().setParagraph().run()],
+    [List, "글머리 목록", () => c().toggleBulletList().run(), "bulletList"],
+    [
+      ListOrdered,
+      "번호 목록",
+      () => c().toggleOrderedList().run(),
+      "orderedList",
+    ],
+    [ListChecks, "체크리스트", () => c().toggleTaskList().run(), "taskList"],
+    [
+      IndentIncrease,
+      "목록 들여쓰기",
+      () =>
+        c()
+          .sinkListItem(e.isActive("taskItem") ? "taskItem" : "listItem")
+          .run(),
+    ],
+    [
+      IndentDecrease,
+      "목록 내어쓰기",
+      () =>
+        c()
+          .liftListItem(e.isActive("taskItem") ? "taskItem" : "listItem")
+          .run(),
+    ],
+    [Quote, "인용문", () => c().toggleBlockquote().run(), "blockquote"],
+    [Minus, "구분선", () => c().setHorizontalRule().run()],
+    [Link, "링크", () => link(), "link"],
+    [
+      Table,
+      "표",
+      () =>
+        e.isActive("table")
+          ? toggle("table")
+          : c().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run(),
+      "table",
+    ],
+    [Code, "인라인 코드", () => c().toggleCode().run(), "code"],
+    [SquareCode, "코드 블록", () => c().toggleCodeBlock().run(), "codeBlock"],
+    [
+      RemoveFormatting,
+      "서식 제거",
+      () => c().unsetAllMarks().clearNodes().run(),
+    ],
+    [Undo2, "실행 취소", () => c().undo().run()],
+    [Redo2, "다시 실행", () => c().redo().run()],
+  ];
+  return items;
+});
+function paint(color: string) {
+  const c = editor.value!.chain().focus();
+  if (menu.value === "color")
+    color ? c.setColor(color).run() : c.unsetColor().run();
+  else color ? c.setHighlight({ color }).run() : c.unsetHighlight().run();
+  menu.value = "";
+}
+function copy(kind: string) {
+  menu.value = "";
+  const e = editor.value!,
+    sel = e.state.selection;
+  const div = document.createElement("div");
+  if (sel.empty) div.innerHTML = e.getHTML();
+  else
+    div.appendChild(
+      DOMSerializer.fromSchema(e.schema).serializeFragment(
+        sel.content().content,
+      ),
+    );
+  if (kind === "md")
+    return emit(
+      "copyMarkdown",
+      sel.empty ? model.value : markdown(div.innerHTML),
+    );
+  const text = sel.empty
+    ? e.getText()
+    : sel.$from.doc.textBetween(sel.from, sel.to, "\n");
+  if (kind === "plain") {
+    if (!navigator.clipboard) return emit("feedback", "복사 권한을 확인하세요.");
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => emit("feedback", "텍스트를 복사했습니다."))
+      .catch(() => emit("feedback", "복사 권한을 확인하세요."));
+    return;
+  }
+  try {
+    const blob = (v: string, type: string) => new Blob([v], { type });
+    navigator.clipboard
+      .write([
+        new ClipboardItem({
+          "text/plain": blob(text, "text/plain"),
+          "text/html": blob(div.innerHTML, "text/html"),
+        }),
+      ])
+      .then(() => emit("feedback", "서식과 함께 복사했습니다."))
+      .catch(() => emit("feedback", "복사 권한을 확인하세요."));
+  } catch {
+    emit("feedback", "브라우저에서 서식 복사를 지원하지 않습니다.");
+  }
+}
+async function pasteMd() {
+  menu.value = "";
+  const e = editor.value!,
+    before = model.value;
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text) return emit("feedback", "클립보드에 텍스트가 없습니다.");
+    if (before !== model.value || e.isDestroyed) return;
+    e.chain().focus().insertContent(safeHtml(text, true)).run();
+  } catch {
+    emit(
+      "feedback",
+      "클립보드 권한을 확인하거나 원문 보기에서 직접 붙여넣으세요.",
+    );
+  }
+}
+async function switchMode() {
+  menu.value = "";
+  matches.value = [];
+  if (source.value) sync(model.value);
+  source.value = !source.value;
+  await nextTick();
+  if (source.value) raw.value?.focus();
+  else editor.value?.commands.focus();
 }
 </script>
 <template>
-  <div class="editor">
-    <div class="row tools">
-      <button
-        v-for="[icon, title, start, end] in [
-          [Bold, '굵게', '**', '**'],
-          [List, '목록', '\n- '],
-          [Link, '링크', '[', '](https://)'],
-          [Code, '코드', '\n```\n', '\n```'],
-          [Table, '표', '\n| 항목 | 내용 |\n|---|---|\n| | |\n'],
-          [Image, '이미지 링크', '![', '](https://)'],
-          [AtSign, '멘션', '@'],
-        ] as any"
-        :title="title"
-        @click="insert(start, end)"
-      >
-        <component :is="icon" /></button
-      ><label title="사진 첨부"><Image />사진<input hidden type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" @change="selectFiles" /></label>
-      <label title="파일 첨부"
-        ><Paperclip /><input
-          hidden
-          type="file"
-          multiple @change="selectFiles"
-      /></label>
-      <span class="markdown-actions">
-        <button type="button" :disabled="!model" @mousedown.prevent @click="copyMarkdown" title="선택 영역 또는 본문 전체를 마크다운으로 복사"><Copy/>마크다운 복사</button>
-        <button type="button" @mousedown.prevent @click="pasteMarkdown"><ClipboardPaste/>마크다운 붙여넣기</button>
-      </span>
-    </div>
+  <div
+    class="editor noteEditor"
+    :class="{ compact }"
+    v-if="editor"
+    @keydown.esc="
+      (e) => {
+        if (menu) {
+          menu = '';
+          e.stopPropagation();
+        }
+      }
+    "
+  >
     <textarea
-      ref="el"
+      v-if="source"
+      ref="raw"
+      aria-label="마크다운 원문"
       v-model="model"
-      @paste="paste"
-      @input="suggest"
-      @click="suggest"
-      @compositionend="suggest"
-      @keydown="key"
-      placeholder="내용이나 이미지를 붙여넣으세요. @로 참여자를 멘션할 수 있어요."
-    ></textarea>
-    <div class="matches" v-if="matches.length">
+      @paste="uploadImages"
+    />
+    <EditorContent
+      v-show="!source"
+      :editor="editor"
+      class="writing md"
+      @click="menu = ''"
+    />
+    <div v-for="(f, i) in files" :key="f.id" class="attachment">
+      <Photo v-if="/\.(png|jpe?g|webp|gif)$/i.test(f.name)" :file="f" />
+      <button @click="emit('removeFile', i)">{{ f.name }} · 삭제</button>
+    </div>
+    <div v-if="matches.length" class="matches">
       <button
         v-for="(u, i) in matches"
         class="row"
@@ -177,23 +427,362 @@ function paste(event: ClipboardEvent) {
         @click="choose(u)"
       >
         <template v-if="u.group"
-          ><UsersRound /><strong>내 비서 모두 선택</strong
-          ><small>{{ assistants.length }}명</small></template
+          ><UsersRound />내 비서 모두 선택 · {{ assistants.length }}명</template
         >
         <template v-else
-          ><Avatar :u="u" />@{{ u.handle }} {{ u.name }} ·
-          {{ u.role || "회원" }}</template
+          ><Avatar :u="u" />@{{ u.handle }} {{ u.name }}</template
         >
       </button>
     </div>
-    <div v-for="(f,i) in files" :key="f.id" class="attachment">
-      <Photo v-if="/\.(png|jpe?g|webp|gif)$/i.test(f.name)" :file="f" />
-      <button @click="emit('removeFile',i)">{{ f.name }} · 삭제</button>
+    <div class="noteBar">
+      <input
+        ref="pictures"
+        hidden
+        type="file"
+        multiple
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        @change="upload"
+      />
+      <input ref="picker" hidden type="file" multiple @change="upload" />
+      <div v-if="menu" class="noteMenu">
+        <template v-if="menu === 'more'">
+          <button @click="copy('rich')">서식 포함 복사</button
+          ><button @click="copy('plain')">텍스트만 복사</button>
+          <button @click="copy('md')">마크다운으로 복사</button
+          ><button @click="pasteMd">마크다운으로 붙여넣기</button
+          ><button @click="switchMode">마크다운 원문 보기</button>
+        </template>
+        <template v-if="menu === 'add'">
+          <button @click="picker?.click()"><Paperclip />파일 첨부</button
+          ><button
+            @click="
+              link(true);
+              menu = '';
+            "
+          >
+            이미지 링크</button
+          ><button
+            @click="
+              link();
+              menu = '';
+            "
+          >
+            링크</button
+          ><button
+            @click="
+              editor.chain().focus().insertTable({ rows: 3, cols: 2 }).run();
+              menu = '';
+            "
+          >
+            표 삽입
+          </button>
+        </template>
+        <template v-if="menu === 'table'">
+          <button @click="editor.chain().focus().addRowAfter().run()">
+            행 추가</button
+          ><button @click="editor.chain().focus().addColumnAfter().run()">
+            열 추가</button
+          ><button @click="editor.chain().focus().deleteRow().run()">
+            행 삭제</button
+          ><button @click="editor.chain().focus().deleteColumn().run()">
+            열 삭제</button
+          ><button
+            @click="
+              editor.chain().focus().deleteTable().run();
+              menu = '';
+            "
+          >
+            표 삭제
+          </button>
+        </template>
+        <template v-if="menu === 'color' || menu === 'highlight'">
+          <button
+            v-for="c in menu === 'color'
+              ? [
+                  '#dc2626',
+                  '#c2410c',
+                  '#15803d',
+                  '#2563eb',
+                  '#7c3aed',
+                  '#db2777',
+                ]
+              : [
+                  '#fff29d',
+                  '#ffd3af',
+                  '#aff2cd',
+                  '#b3dcff',
+                  '#dfcafa',
+                  '#ffcddd',
+                ]"
+            :aria-label="c"
+            :style="{ backgroundColor: c }"
+            class="swatch"
+            @click="paint(c)"
+          ></button
+          ><button @click="paint('')">색상 제거</button>
+        </template>
+      </div>
+      <div v-if="source" class="rawbar">
+        <button @click="switchMode">일반 편집으로 돌아가기</button
+        ><button @click="emit('copyMarkdown', model)">원문 복사</button>
+      </div>
+      <div v-else class="noteControls" @mousedown.prevent>
+        <button title="삽입" @click="toggle('add')"><Plus /></button>
+        <button
+          v-if="compact"
+          title="서식"
+          :class="{ active: expanded }"
+          @click="
+            expanded = !expanded;
+            menu = '';
+          "
+        >
+          Aa
+        </button>
+        <button
+          title="멘션"
+          @click="
+            editor.chain().focus().insertContent('@').run();
+            suggest();
+            menu = '';
+          "
+        >
+          <AtSign />
+        </button>
+        <button title="사진 첨부" @click="pictures?.click()">
+          <PhotoIcon />
+        </button>
+        <div class="formatStrip" v-if="expanded && !compact">
+          <button
+            v-for="[icon, title, action, mark, attrs] in tools"
+            :title="title"
+            :key="title"
+            :class="{ active: mark && editor.isActive(mark, attrs) }"
+            @click="action()"
+          >
+            <component :is="icon" />
+          </button>
+        </div>
+        <button title="더보기" class="push" @click="toggle('more')">
+          <Ellipsis />
+        </button>
+      </div>
+      <div
+        class="formatStrip"
+        @mousedown.prevent
+        v-if="expanded && compact && !source"
+      >
+        <button
+          v-for="[icon, title, action, mark, attrs] in tools"
+          :title="title"
+          :key="title"
+          :class="{ active: mark && editor.isActive(mark, attrs) }"
+          @click="action()"
+        >
+          <component :is="icon" />
+        </button>
+      </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.markdown-actions {display:flex;flex-wrap:wrap;gap:4px 12px}
-.markdown-actions button {display:inline-flex;align-items:center;gap:4px;font-size:12px;min-height:30px;color:var(--purple)}
+<style>
+.noteEditor {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  overflow: visible;
+}
+.writing {
+  overflow: auto;
+  max-height: 48dvh;
+  overscroll-behavior: contain;
+}
+.writing .tiptap {
+  min-height: 32dvh;
+  padding: 16px;
+  font-size: 16px;
+  line-height: 1.65;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.compact .writing {
+  max-height: 18dvh;
+}
+.compact .tiptap {
+  min-height: 56px;
+  padding: 10px;
+}
+.tiptap > p:only-child:has(> br:only-child):before {
+  content: "내용을 입력하세요. @로 멘션할 수 있어요.";
+  float: left;
+  height: 0;
+  color: var(--mut);
+  pointer-events: none;
+  font-size: 14px;
+}
+.noteBar {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+  padding: 5px;
+  z-index: 1;
+}
+.noteControls,
+.formatStrip,
+.noteMenu,
+.rawbar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.formatStrip {
+  overflow-x: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-left: 1px solid var(--border);
+  padding-left: 4px;
+}
+.noteBar button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 36px;
+  padding: 5px;
+  color: var(--sub);
+  border-radius: 8px;
+  gap: 5px;
+  font-size: 13px;
+}
+.noteBar button:is(:hover, .active) {
+  background: var(--soft);
+  color: var(--purple);
+}
+.noteMenu,
+.rawbar {
+  flex-wrap: wrap;
+  justify-content: space-around;
+}
+.noteMenu {
+  padding: 4px;
+  border-bottom: 1px solid var(--border);
+  max-height: 23dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.noteMenu button.swatch {
+  min-width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.noteEditor textarea {
+  width: 100%;
+  font-family: monospace;
+  min-height: 32dvh;
+}
+.md blockquote {
+  margin: 10px 0;
+  border-left: 3px solid var(--purple);
+  padding-left: 14px;
+}
+.md :is(h1, h2, h3) {
+  margin: 12px 0 6px;
+  line-height: 1.4;
+}
+.md :is(ul, ol) {
+  padding-left: 24px;
+  margin: 6px 0;
+}
+.md pre {
+  background: var(--soft);
+  padding: 12px;
+  overflow: auto;
+  border-radius: 8px;
+}
+.md table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+.md th {
+  background: var(--soft);
+}
+.md li:has(> input[type="checkbox"]),
+.md ul[data-type="taskList"] {
+  list-style: none;
+}
+.md ul[data-type="taskList"] > li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.md :is(input[type="checkbox"]) {
+  width: 15px;
+  height: 15px;
+}
+.md mark {
+  color: #252437;
+}
+.dialog.wide:has(.noteEditor) {
+  gap: 12px;
+  max-height: 94dvh;
+}
+.stack .postTitle {
+  border: 0;
+  background: none;
+  font-size: 21px;
+  font-weight: 700;
+  padding: 8px 2px;
+}
+.postOptions > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  color: var(--sub);
+  padding: 8px 0;
+}
+.postOptions > summary:after {
+  content: "＋";
+  margin-left: auto;
+}
+.postOptions[open] > summary:after {
+  content: "−";
+}
+.postSubmit {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  padding: 6px 0;
+  z-index: 2;
+}
+@media (max-width: 730px) {
+  .modal:has(.noteEditor) {
+    padding: 0;
+  }
+  .dialog.wide:has(.noteEditor) {
+    width: 100%;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+    padding: 14px;
+  }
+  .wide .writing {
+    max-height: 53dvh;
+  }
+  .wide .tiptap {
+    min-height: 42dvh;
+  }
+  .postSubmit {
+    margin-top: auto;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .postSubmit small {
+    font-size: 11px;
+  }
+}
 </style>
