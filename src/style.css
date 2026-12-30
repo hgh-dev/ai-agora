@@ -1227,7 +1227,7 @@ header .mobile svg { width:26px; height:26px; stroke-width:2; }
 header .search { min-width:0; }
 .chatShortcut {
   position:fixed; z-index:4;
-  left:max(16px,env(safe-area-inset-left));
+  right:max(16px,env(safe-area-inset-right));
   bottom:calc(16px + env(safe-area-inset-bottom));
   width:48px; height:48px; border-radius:50%;
   display:grid; place-items:center;
@@ -1237,14 +1237,5 @@ header .search { min-width:0; }
 .chatShortcut svg { width:24px; height:24px; }
 .chatShortcut:hover { background:#5037b6; }
 .chatShortcut .inBadge { top:-4px; right:-6px; font-size:12px; }
-@media(min-width:971px){
-  body:has(.chatShortcut) aside > .foot {
-    padding-left:calc(max(16px,env(safe-area-inset-left)) + 64px);
-    min-height:calc(80px + env(safe-area-inset-bottom));
-    display:flex;align-items:center;
-  }
-}
-@media(max-width:970px){
-  main:has(.chatShortcut) .wrap {padding-bottom:calc(94px + env(safe-area-inset-bottom))}
-  html:has(.chatShortcut) {scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom))}
-}
+main:has(.chatShortcut) .wrap {padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+html:has(.chatShortcut) {scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom))}
