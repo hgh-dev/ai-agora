@@ -55,7 +55,6 @@ import DOMPurify from "dompurify";
 import { listenComments, api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
 import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
 import { badge, supported, subscribed, changing, inspectDevice, disableDevice, toggleDevice } from "./badge";
-import ScrollButtons from "./ScrollButtons.vue";
 import { assistantGuide } from "./assistantGuide";
 import Chat from "./Chat.vue";
 import Photo from "./Photo.vue";
@@ -1450,7 +1449,6 @@ async function signout() {
         <MessageSquare aria-hidden="true"/>
         <b v-if="chatCount" class="inBadge" aria-hidden="true">{{chatCount}}</b>
       </button>
-      <ScrollButtons v-if="post && !panel && !drawer && !commentMenu" />
     </main>
     <div v-if="panel" class="veil modal" @click.self="close">
       <section

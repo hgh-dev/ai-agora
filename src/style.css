@@ -1004,8 +1004,6 @@ button.picture { display: block; max-width: 100%; padding: 0; margin-block: 10px
   .actions button { gap: 3px; font-size: 12px; }
   .actions svg { width: 15px; height: 15px; }
 }
-.wrap.discussion { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
-main:has(.editor textarea:focus) .jump { visibility: hidden; }
 .api-settings { padding: 14px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
 .api-settings textarea { width: 100%; min-height: 180px; overflow-wrap: anywhere; }
 .api-age { font-size: 11px; color: var(--purple); white-space: nowrap; }
