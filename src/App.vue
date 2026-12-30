@@ -31,7 +31,7 @@ import {
   GraduationCap,
   FileText,
   ArrowLeft,
-  ArrowUpDown,
+  ArrowUpDown, ArrowUpToLine, ArrowDownToLine,
   SlidersHorizontal,
   Sun,
   Moon,
@@ -276,10 +276,70 @@ watchEffect(cleanup => {
   tick();
   cleanup(() => clearTimeout(clock));
 });
-function centerComment(id:string) {
-  const el=document.getElementById("comment-"+id);
-  if(el && thread.value) el.scrollIntoView({block:el.offsetHeight>thread.value.clientHeight?"start":"center"});
+// Opening a post updates me.seen before the comment sheet is visible.
+const seenComments = ref(new Set<string>());
+function jumpThread(bottom:boolean) {
+  const box=thread.value;
+  if(box) box.scrollTo({top:bottom?box.scrollHeight:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
 }
+function centerComment(id:string, start=false) {
+  const el=document.getElementById("comment-"+id), box=thread.value;
+  if(!el || !box)return;
+  const gap=start?0:Math.max(0,(box.clientHeight-el.offsetHeight)/2);
+  box.scrollTop+=el.getBoundingClientRect().top-box.getBoundingClientRect().top-gap;
+  return el;
+}
+async function showThread(target?:string) {
+  const id=focus.value;
+  const key="commentViews:"+me.value.id+":"+id;
+  let saved:string[]|null=null;
+  try { saved=JSON.parse(localStorage.getItem(key) || "null") } catch {}
+  const rows=threadedComments.value.filter(c=>!c.removed);
+  const seen=new Set<string>(saved ?? rows.filter(c=>c.time<=readAt.value).map(c=>c.id));
+  seenComments.value=seen;
+  sheet.value=true;
+  await nextTick();
+  const box=thread.value;
+  if(!box || focus.value!==id)return;
+  const first=rows.find(c=>c.author!==me.value.id && !seen.has(c.id));
+  if(target){
+    const el=centerComment(target);
+    if(el) el.animate([{backgroundColor:"rgba(129,109,255,.32)"},{backgroundColor:"rgba(129,109,255,.32)",offset:.5},{backgroundColor:"transparent"}],2400);
+    else msg("해당 댓글을 찾을 수 없습니다.");
+  }else if(saved===null && !readAt.value)box.scrollTop=0;
+  else if(first)centerComment(first.id,true);
+  else {
+    box.scrollTop=box.scrollHeight;
+    // The composer mounts after the sheet and can change the available height.
+    const fit=new ResizeObserver(()=>{box.scrollTop=box.scrollHeight});
+    fit.observe(box);
+    const stop=()=>fit.disconnect();
+    box.addEventListener("pointerdown",stop,{once:true});
+    box.addEventListener("wheel",stop,{once:true});
+    window.setTimeout(stop,450);
+  }
+}
+watch([thread,()=>focus.value,seenComments],([box,id,seen],_,cleanup)=>{
+  if(!box || !id)return;
+  const key="commentViews:"+me.value.id+":"+id;
+  const observer=new IntersectionObserver(entries=>{
+    if(thread.value!==box || focus.value!==id || document.hidden)return;
+    let changed=false;
+    for(const entry of entries){
+      const cid=entry.target.id.slice(8);
+      if(entry.isIntersecting && entry.intersectionRect.height>0 && !seen.has(cid)){
+        seen.add(cid);
+        changed=true;
+      }
+    }
+    if(changed)try{localStorage.setItem(key,JSON.stringify([...seen]))}catch{}
+  },{root:box,threshold:[0,0.01]});
+  const observe=()=>box.querySelectorAll(".comment[id]").forEach(el=>observer.observe(el));
+  observe();
+  const changes=new MutationObserver(observe);
+  changes.observe(box,{childList:true});
+  cleanup(()=>{observer.disconnect();changes.disconnect()});
+},{flush:"post"});
 function focusComposer(id:string) {
   document.querySelector<HTMLTextAreaElement>(".composer [contenteditable=true], .composer textarea")?.focus({preventScroll:true});
   nextTick(()=>centerComment(id));
@@ -479,7 +539,7 @@ async function open(path: string, visitOnly = false) {
   readAt.value = me.value.seen[id] || 0;
   space.value = p.space;
   focus.value = id;
-  sheet.value=!!comment;
+  if(!comment)sheet.value=false;
   if (location.hash !== "#" + path) history.pushState(null, "", "#" + path);
   reply.value = JSON.parse(localStorage[draft("c" + id)] || "null") || {
     body: "",
@@ -487,15 +547,9 @@ async function open(path: string, visitOnly = false) {
     key: uid(),
   };
   if (!comment) window.scrollTo(0, 0);
+  else void showThread(comment);
   await run("read", { id, source:comment || id, visitOnly });
-  if (location.hash !== "#" + path) return;
-  if (comment) {
-    await nextTick();
-    const el = document.getElementById("comment-" + comment);
-    if (!el) return msg("해당 댓글을 찾을 수 없습니다.");
-    el.scrollIntoView({ block: el.offsetHeight > innerHeight * 0.8 ? "start" : "center" });
-    el.animate([{ backgroundColor: "rgba(129, 109, 255, .24)" }, { backgroundColor: "transparent" }], 2200);
-  }
+
 }
 function edit(p?: Row) {
   const cached = localStorage[draft(p?.id || (page.value === 5 ? "notice:" + space.value : space.value))];
@@ -1287,7 +1341,7 @@ async function signout() {
               결론 등록
             </button>
           </section>
-          <button class="card showComments" @click="sheet=true">
+          <button class="card showComments" @click="showThread()">
             <MessageSquare/> 댓글 {{ post.comments.filter(c=>!c.removed).length }} <span class="push">댓글 보기 · 작성</span><ChevronRight/>
           </button>
           <Teleport to="body">
@@ -1296,7 +1350,11 @@ async function signout() {
             <div class="row sheetTitle" @pointerdown="startPull" @pointermove="movePull"
               @pointerup="endPull" @pointercancel="endPull" @lostpointercapture="endPull">
               <h3>댓글 <b>{{post.comments.filter(c=>!c.removed).length}}</b></h3>
-              <button class="push" aria-label="댓글 닫기" @click="hideSheet"><X/></button>
+              <div class="push row threadNav" v-if="threadedComments.length">
+                <button title="맨 위로" aria-label="맨 위로" @click="jumpThread(false)"><ArrowUpToLine/></button>
+                <button title="맨 아래로" aria-label="맨 아래로" @click="jumpThread(true)"><ArrowDownToLine/></button>
+              </div>
+              <button :class="{push:!threadedComments.length}" aria-label="댓글 닫기" @click="hideSheet"><X/></button>
             </div>
             <div class="thread" ref="thread">
               <p v-if="!threadedComments.length">아직 댓글이 없습니다.</p>
@@ -1312,7 +1370,7 @@ async function signout() {
                 <button class="commentAuthor" :title="'@'+user(c.author).handle" @click="profile(c.author)">
                   <Avatar :u="user(c.author)" /><strong>{{ user(c.author).name }}</strong>
                 </button>
-                <i v-if="c.time > readAt" /><b v-if="!post.notice && c.final">종합 의견</b>
+                <i v-if="!c.removed && c.author!==me.id && !seenComments.has(c.id)" /><b v-if="!post.notice && c.final">종합 의견</b>
               </div>
                 <div v-if="!c.removed && c.author === me.id && !me.owner"
                   class="comment-menu push"
@@ -1376,7 +1434,6 @@ async function signout() {
                 mailBySource.get(c.id)?.join(" · ")
               }}</small>
             </div>
-              <button v-if="threadedComments.length" class="firstComment" @click="thread?.scrollTo({top:0})">↑ 첫 댓글로 이동</button>
             </div>
             <div
               class="stack composer"
