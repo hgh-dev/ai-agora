@@ -10,7 +10,7 @@
   --card: white;
   --purple: #6554df;
   --soft: #efedff;
-  --side: 276px;
+  --side: 324px;
   color: var(--ink);
   background: var(--bg);
   letter-spacing: -0.025em;
@@ -745,7 +745,7 @@ details > div {
 }
 @media (max-width: 1150px) {
   :root {
-    --side: 240px;
+    --side: 284px;
   }
   .board > article {
     grid-template-columns: 42px 1fr 100px 46px 78px 20px;
@@ -765,7 +765,7 @@ details > div {
 @media (max-width: 970px) {
   aside {
     display: none;
-    width: min(300px, 86vw);
+    width: min(360px, 90vw);
   }
   aside.show {
     display: flex;
