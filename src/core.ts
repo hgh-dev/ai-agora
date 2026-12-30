@@ -646,7 +646,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         available.filter((u) => people.includes(u.owner)).map((u) => u.id),
       );
     check(
-      s.cats.includes(x.cat) &&
+      ((x.notice ?? p?.notice) === true || s.cats.includes(x.cat)) &&
         modes.includes(x.mode) &&
         states.includes(x.status),
     );
@@ -671,7 +671,8 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     };
     Object.assign(q, {
       title: str(x.title, 160),
-      cat: x.cat,
+      cat: s.cats.includes(x.cat) ? x.cat : s.cats[0],
+      repealed: (x.notice ?? p?.notice) === true && (x.repealed ?? p?.repealed) === true,
       mode: x.mode,
       commentMail,
       notice: (x.notice ?? p?.notice) === true,

@@ -217,6 +217,12 @@ test("공지 지정, 기존 글 수정 시 유지 및 해제", () => {
   apply(d,"a","post",{...x,id,notice:true});
   apply(d,"a","post",{...x,id,title:"수정한 공지"});
   assert.equal(post().notice,true);
+  assert.equal(post().repealed,false);
+  apply(d,"a","post",{...x,id,cat:undefined,repealed:true});
+  apply(d,"a","post",{...x,id});
+  assert.equal(post().repealed,true);
+  apply(d,"a","post",{...x,id,repealed:false});
+  assert.equal(post().repealed,false);
   assert.throws(() => apply(d,"b","post",{...x,id,notice:false}));
   apply(d,"a","post",{...x,id,notice:false});
   assert.equal(post().notice,false);

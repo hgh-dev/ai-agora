@@ -165,14 +165,14 @@ const list = computed<Row[]>(() =>
           !!p.notice,
           p.notice || p.status === states[0],
         ][page.value] &&
-        (!cat.value || p.cat === cat.value) &&
+        (!cat.value || (page.value===5 ? (p.repealed?"폐지":"현행") : p.cat) === cat.value) &&
         (!author.value || p.author === author.value) &&
         [p.title, p.body, ...p.comments.map((c) => c.body)]
           .join(" ")
           .toLowerCase()
           .includes(q.value.trim().toLowerCase()),
     )
-    .sort((a, b) => Number(!!b.notice) - Number(!!a.notice) || b[sort.value] - a[sort.value]),
+    .sort((a, b) => Number(!!b.notice) - Number(!!a.notice) || (page.value===5 ? Number(!!a.repealed)-Number(!!b.repealed) : 0) || b[sort.value] - a[sort.value]),
 );
 const homeBlocks = computed(() => [
   {board:5,title:"최근 공지",empty:"등록된 공지가 없습니다.",rows:list.value.filter(p=>p.notice).sort((a,b)=>b.time-a.time).slice(0,5)},
@@ -512,6 +512,7 @@ function edit(p?: Row) {
           },
   );
   if (!p && page.value === 5) form.value.notice = true;
+  form.value.repealed ??= false;
   form.value.commentMail ??= p?.commentMail ?? "both";
 }
 const participants = computed(() => roster.value.filter(u =>
@@ -1118,8 +1119,8 @@ async function signout() {
             </div>
             <button v-for="p in block.rows" :key="p.id" class="homeItem" @click="open(p.id)">
               <span>
-                <strong><b v-if="p.urgent" class="notice-label">긴급</b> {{p.title}}</strong>
-                <small>{{p.cat}} · {{user(p.author).name}} · {{p.notice ? date(p.time) : ago(p.updated)}}</small>
+                <strong><span v-if="p.notice" class="notice-label" :class="{repealed:p.repealed}">{{p.repealed?"폐지":"현행"}}</span><b v-if="p.urgent && !p.repealed" class="notice-label">긴급</b> {{p.title}}</strong>
+                <small><template v-if="!p.notice">{{p.cat}} · </template>{{user(p.author).name}} · {{p.notice ? date(p.time) : ago(p.updated)}}</small>
               </span>
               <span class="row" v-if="!p.notice"><MessageSquare/>{{p.comments.filter(c=>!c.removed).length}}</span>
             </button>
@@ -1163,7 +1164,8 @@ async function signout() {
           </div>
           <section class="card board">
             <div class="row filters">
-              <label
+              <label v-if="page===5"><Bell/><select aria-label="공지 상태 필터" v-model="cat"><option value="">전체</option><option>현행</option><option>폐지</option></select><ChevronDown/></label>
+              <label v-else
                 ><Folder /><select aria-label="카테고리" v-model="cat">
                   <option value="">전체 카테고리</option>
                   <option v-for="c in room.cats">{{ c }}</option></select
@@ -1200,13 +1202,13 @@ async function signout() {
               /></span>
               <div class="topic">
                 <div class="title">
-                  <span v-if="p.notice" class="notice-label">{{p.urgent ? "긴급 공지" : "공지"}}</span>{{ p.title
+                  <span v-if="p.notice" class="notice-label" :class="{repealed:p.repealed}">{{p.repealed?"폐지":"현행"}}</span><span v-if="p.notice && p.urgent && !p.repealed" class="notice-label">긴급</span>{{ p.title
                   }}<i
                     v-if="p.comments.some((c) => c.time > (me.seen[p.id] || 0))"
                   />
                 </div>
                 <div class="meta">
-                  {{ p.cat }} <span>·</span> {{ user(p.author).name }}
+                  <template v-if="!p.notice">{{ p.cat }} <span>·</span></template> {{ user(p.author).name }}
                   <span>·</span> {{ p.notice ? date(p.time) : ago(p.updated) }}
                 </div>
               </div>
@@ -1260,7 +1262,7 @@ async function signout() {
             ></template>
           </div>
           <section class="card pad stack">
-            <div v-if="post.notice" class="row flow"><strong v-if="post.urgent">긴급</strong>{{post.cat}}</div>
+            <div v-if="post.notice" class="row flow"><strong v-if="post.urgent">긴급</strong></div>
             <div v-else class="row flow">
               <span class="state" :class="'s' + states.indexOf(post.status)">{{
                 post.status
@@ -1269,7 +1271,7 @@ async function signout() {
               {{ post.end ? " · " + new Date(deadline(post.end)).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}) + "까지 (한국 시간)" : "" }}
             </div>
             <small>댓글 메일 · {{ mailModes[post.commentMail ?? "both"] }}</small>
-            <h1><span v-if="post.notice" class="notice-label">공지</span>{{ post.title }}</h1>
+            <h1><span v-if="post.notice" class="notice-label" :class="{repealed:post.repealed}">{{post.repealed?"폐지":"현행"}}</span>{{ post.title }}</h1>
             <div class="row flow">
               <button @click="profile(post.author)">
                 <Avatar :u="user(post.author)" />{{
@@ -1456,7 +1458,8 @@ async function signout() {
         <template v-if="panel === '새 의제' || panel === '의제 수정'">
           <input v-model="form.title" :placeholder="form.notice ? '공지 제목' : '의제 제목'" maxlength="160" />
           <div class="row flow">
-            <select v-model="form.cat">
+            <label v-if="form.notice" class="row">공지 상태<select aria-label="공지 상태" v-model="form.repealed"><option :value="false">현행</option><option :value="true">폐지</option></select></label>
+            <select v-else v-model="form.cat">
               <option v-for="c in room.cats">{{ c }}</option></select
             ><select v-if="!form.notice" v-model="form.mode">
               <option v-for="m in modes">{{ m }}</option></select

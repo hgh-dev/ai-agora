@@ -1208,3 +1208,4 @@ aside .scroll {overscroll-behavior:contain}
   .thread .comment-actions {gap:4px 8px}
   .thread .replyAction {padding:0 8px}
 }
+.notice-label.repealed { background:#646b78; color:white; }
