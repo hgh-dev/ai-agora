@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BoardPages from "./BoardPages.vue";
+import { useVirtualizer } from "@tanstack/vue-virtual";
 import { displayName } from "./inbox.ts";
 import { inboxModel } from "./inbox.ts";
 import { provide, ref, computed, watchEffect, watch, nextTick, onMounted } from "vue";
@@ -187,10 +189,10 @@ const list = computed<Row[]>(() =>
         ][page.value] &&
         (!cat.value || (page.value===5 ? (p.repealed?"폐지":"현행") : p.cat) === cat.value) &&
         (!author.value || p.author === author.value) &&
-        [p.title, p.body, ...p.comments.map((c) => c.body)]
+        (!q.value.trim() || [p.title, p.body, ...p.comments.map((c) => c.body)]
           .join(" ")
           .toLowerCase()
-          .includes(q.value.trim().toLowerCase()),
+          .includes(q.value.trim().toLowerCase())),
     )
     .sort((a, b) => Number(!!b.notice) - Number(!!a.notice) || (page.value===5 ? Number(!!a.repealed)-Number(!!b.repealed) : 0) || b[sort.value] - a[sort.value]),
 );
@@ -201,6 +203,26 @@ const homeBlocks = computed(() => [
 const filtered = computed(() =>
   list.value.filter((p) => tab.value === "전체" || tab.value === p.status),
 );
+const pageSize=20, boardPage=ref(1);
+const pageCount=computed(()=>Math.max(1,Math.ceil((page.value===6?homeBlocks.value[1].rows.length:filtered.value.length)/pageSize)));
+function pageRows(rows:Row[]){
+  return rows.slice((boardPage.value-1)*pageSize,boardPage.value*pageSize);
+}
+const boardRows=computed(()=>pageRows(filtered.value));
+watch([space,page,tab,cat,author,q,sort],()=>boardPage.value=1);
+watch(()=>data.value ? pageCount.value : 1,n=>boardPage.value=Math.min(boardPage.value,n));
+function turnPage(n:number){
+  boardPage.value=n;
+  nextTick(()=>document.querySelector('.board, .homeBlock:last-child')?.scrollIntoView({block:'start'}));
+}
+let boardTop=0;
+function backToBoard(){
+  sheet.value=false;
+  close();
+  focus.value="";
+  history.replaceState(null,"",location.pathname);
+  nextTick(()=>window.scrollTo(0,boardTop));
+}
 const symbols: Row = {
   여행: Plane,
   "제품 구매": ShoppingCart,
@@ -299,35 +321,23 @@ watch(()=>me.value.id,()=>{chatOpen.value=false})
 watch(openedChat,c=>{if(!c)chatOpen.value=false})
 const sheet = ref(false), sheetPane = ref<HTMLElement>(), thread = ref<HTMLElement>();
 const replyTarget = computed(()=>post.value?.comments.find(c=>c.id===reply.value.parent));
-watchEffect(cleanup => {
-  if (!sheet.value || !post.value) return;
-  const comments = post.value.comments;
-  let clock: number;
-  function tick() {
-    const now = commentNow.value = Date.now();
-    let delay = Infinity;
-    for (const c of comments) {
-      const elapsed = Math.max(0, now - c.time);
-      const unit = elapsed < 3600000 ? 60000 : 3600000;
-      if (elapsed < 86400000) delay = Math.min(delay, unit - elapsed % unit);
-    }
-    if (Number.isFinite(delay)) clock = window.setTimeout(tick, delay);
-  }
-  tick();
-  cleanup(() => clearTimeout(clock));
-});
 // Opening a post updates me.seen before the comment sheet is visible.
 const seenComments = ref(new Set<string>());
 function jumpThread(bottom:boolean) {
-  const box=thread.value;
-  if(box) box.scrollTo({top:bottom?box.scrollHeight:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+  if(!threadedComments.value.length)return;
+  virtual.value.scrollToIndex(bottom?threadedComments.value.length-1:0,{align:bottom?"end":"start"});
 }
-function centerComment(id:string, start=false) {
-  const el=document.getElementById("comment-"+id), box=thread.value;
-  if(!el || !box)return;
-  const gap=start?0:Math.max(0,(box.clientHeight-el.offsetHeight)/2);
-  box.scrollTop+=el.getBoundingClientRect().top-box.getBoundingClientRect().top-gap;
-  return el;
+async function centerComment(id:string, start=false) {
+  const index=threadedComments.value.findIndex(c=>c.id===id);
+  const box=thread.value;
+  if(index<0 || !box)return;
+  virtual.value.scrollToIndex(index,{align:start?"start":"center"});
+  for(let i=0;i<12;i++){
+    await new Promise(requestAnimationFrame);
+    if(thread.value!==box)return;
+    const el=document.getElementById("comment-"+id);
+    if(el)return el;
+  }
 }
 async function showThread(target?:string) {
   const id=focus.value;
@@ -343,15 +353,15 @@ async function showThread(target?:string) {
   if(!box || focus.value!==id)return;
   const first=rows.find(c=>c.author!==me.value.id && !seen.has(c.id));
   if(target){
-    const el=centerComment(target);
+    const el=await centerComment(target);
     if(el) el.animate([{backgroundColor:"rgba(129,109,255,.32)"},{backgroundColor:"rgba(129,109,255,.32)",offset:.5},{backgroundColor:"transparent"}],2400);
     else msg("해당 댓글을 찾을 수 없습니다.");
   }else if(saved===null && !readAt.value)box.scrollTop=0;
   else if(first)centerComment(first.id,true);
   else {
-    box.scrollTop=box.scrollHeight;
+    jumpThread(true);
     // The composer mounts after the sheet and can change the available height.
-    const fit=new ResizeObserver(()=>{box.scrollTop=box.scrollHeight});
+    const fit=new ResizeObserver(()=>jumpThread(true));
     fit.observe(box);
     const stop=()=>fit.disconnect();
     box.addEventListener("pointerdown",stop,{once:true});
@@ -376,7 +386,10 @@ watch([thread,()=>focus.value,seenComments],([box,id,seen],_,cleanup)=>{
   },{root:box,threshold:[0,0.01]});
   const observe=()=>box.querySelectorAll(".comment[id]").forEach(el=>observer.observe(el));
   observe();
-  const changes=new MutationObserver(observe);
+  const changes=new MutationObserver(records=>{
+    for(const r of records)r.removedNodes.forEach(el=>{if(el instanceof Element)observer.unobserve(el)});
+    observe();
+  });
   changes.observe(box,{childList:true});
   cleanup(()=>{observer.disconnect();changes.disconnect()});
 },{flush:"post"});
@@ -581,6 +594,7 @@ async function open(path: string, visitOnly = false) {
   const p = data.value.posts.find((p) => p.id === id);
   if (!p) return msg("열 수 없는 의제입니다.");
   close();
+  if(!focus.value)boardTop=window.scrollY;
   readAt.value = me.value.seen[id] || 0;
   space.value = p.space;
   focus.value = id;
@@ -690,6 +704,39 @@ const threadedComments = computed(() => {
   }
   return ordered;
 });
+const virtual=useVirtualizer(computed(()=>{
+  const rows=sheet.value?threadedComments.value:[];
+  return {
+    count:sheet.value?rows.length:0,
+    getScrollElement:()=>thread.value??null,
+    getItemKey:(i:number)=>rows[i].id as string,
+    estimateSize:()=>200,
+    overscan:12,
+  };
+}));
+const windowRows=computed<Row[]>(()=>virtual.value.getVirtualItems().map(item=>({
+  ...threadedComments.value[item.index],position:item.index
+})));
+const beforeRows=computed(()=>virtual.value.getVirtualItems()[0]?.start??0);
+const afterRows=computed(()=>Math.max(0,virtual.value.getTotalSize()-(virtual.value.getVirtualItems().at(-1)?.end??0)));
+function measureRow(el:unknown){if(el instanceof HTMLElement)virtual.value.measureElement(el)}
+watchEffect(cleanup => {
+  if (!sheet.value || !post.value) return;
+  const comments = windowRows.value;
+  let clock: number;
+  function tick() {
+    const now = commentNow.value = Date.now();
+    let delay = Infinity;
+    for (const c of comments) {
+      const elapsed = Math.max(0, now - c.time);
+      const unit = elapsed < 3600000 ? 60000 : 3600000;
+      if (elapsed < 86400000) delay = Math.min(delay, unit - elapsed % unit);
+    }
+    if (Number.isFinite(delay)) clock = window.setTimeout(tick, delay);
+  }
+  tick();
+  cleanup(() => clearTimeout(clock));
+});
 function send() {
   const parent = reply.value.parent;
   const key = reply.value.key;
@@ -708,7 +755,7 @@ function send() {
       msg(parent ? "답글을 등록했습니다." : "댓글을 등록했습니다.");
       if (!reply.value.comment) nextTick(() => {
         const added = post.value?.comments.find(c => c.author === me.value.id && c.key === key);
-        if (added) document.getElementById("comment-" + added.id)?.scrollIntoView({block:"center"});
+        if (added) void centerComment(added.id);
       });
     },
   );
@@ -919,7 +966,7 @@ onMounted(async () => {
   window.onhashchange = () => {
     if (data.value) {
       if (location.hash) open(location.hash.slice(1));
-      else home(page.value);
+      else backToBoard();
     }
   };
   window.onkeydown = (e) => {
@@ -1147,13 +1194,14 @@ async function signout() {
               <h2>{{block.title}}</h2>
               <button class="push" @click="home(block.board)">{{nav[block.board]}} →</button>
             </div>
-            <button v-for="p in block.rows" :key="p.id" class="homeItem" @click="open(p.id)">
+            <button v-for="p in (block.board===5?block.rows:pageRows(block.rows))" :key="p.id" class="homeItem" @click="open(p.id)">
               <span>
                 <strong><span v-if="p.notice" class="notice-label" :class="{repealed:p.repealed}">{{p.repealed?"폐지":"현행"}}</span><b v-if="p.urgent && !p.repealed" class="notice-label">긴급</b> {{p.title}}</strong>
                 <small><template v-if="!p.notice">{{p.cat}} · </template>{{displayName(user(p.author))}} · {{p.notice ? date(p.time) : ago(p.updated)}}</small>
               </span>
               <span class="row" v-if="!p.notice"><MessageSquare/>{{p.comments.filter(c=>!c.removed).length}}</span>
             </button>
+            <BoardPages v-if="block.board===0" :board-page="boardPage" :page-count="pageCount" @turn="turnPage"/>
             <p v-if="!block.rows.length">{{q.trim() ? '검색 결과가 없습니다.' : block.empty}}</p>
           </section>
         </div>
@@ -1220,7 +1268,7 @@ async function signout() {
               /></label>
             </div>
             <article
-              v-for="p in filtered"
+              v-for="p in boardRows"
               :class="{ noticeRow: p.notice }"
               :key="p.id"
               @click="open(p.id)"
@@ -1270,6 +1318,7 @@ async function signout() {
                 <Bookmark />
               </button>
             </article>
+            <BoardPages :board-page="boardPage" :page-count="pageCount" @turn="turnPage"/>
             <div class="empty" v-if="!filtered.length">
               <Inbox />{{ page === 5 ? '표시할 공지가 없습니다.' : '표시할 의제가 없습니다.' }}<button v-if="page===5 && (cat || author || q)" @click="home(5)">필터 및 검색 초기화</button><button v-else-if="page!==5" @click="home()">
                 의제게시판 보기
@@ -1279,7 +1328,7 @@ async function signout() {
         </template>
         <template v-else>
           <div class="row actions">
-            <button @click="home(page)"><ArrowLeft />목록</button
+            <button @click="backToBoard"><ArrowLeft />목록</button
             ><button class="push" @click="exportPost(post)">
               <Download />내보내기</button
             ><button v-if="!me.owner" :aria-pressed="me.stars.includes(focus)" @click="run('star', { id: focus })">
@@ -1363,10 +1412,12 @@ async function signout() {
             </div>
             <div class="thread" ref="thread">
               <p v-if="!threadedComments.length">아직 댓글이 없습니다.</p>
+            <div aria-hidden="true" :style="{height:beforeRows+'px'}"></div>
             <div
+              :data-index="c.position" :ref="measureRow"
               class="comment"
               :id="'comment-' + c.id"
-              v-for="c in threadedComments"
+              v-for="c in windowRows"
               :key="c.id"
               :class="{ reply: c.parent, targetComment:reply.parent===c.id }"
             >
@@ -1439,6 +1490,7 @@ async function signout() {
                 mailBySource.get(c.id)?.join(" · ")
               }}</small>
             </div>
+            <div aria-hidden="true" :style="{height:afterRows+'px'}"></div>
             </div>
             <div
               class="stack composer"

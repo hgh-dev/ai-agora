@@ -1265,3 +1265,10 @@ header .account strong {overflow:hidden;text-overflow:ellipsis;white-space:nowra
 }
 .homeBrand {display:flex;align-items:center;gap:10px}
 @media(max-width:730px){.homeBrand img{width:30px;height:30px}}
+
+.homeBlock,.board {scroll-margin-top:82px}
+.boardPages {display:flex;justify-content:center;gap:3px;padding:16px 2px;flex-wrap:wrap}
+.boardPages button {padding:0 6px;min-width:32px;height:36px;justify-content:center;border-radius:9px;font-size:13px}
+.boardPages button[aria-current] {background:var(--purple);color:white}
+.boardPages button:disabled {opacity:.4}
+.thread {overflow-anchor:none}
