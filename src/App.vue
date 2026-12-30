@@ -903,7 +903,7 @@ function localStorageRemove() {
   localStorage.removeItem(draft(form.value.id || (page.value === 5 ? "notice:" + space.value : space.value)));
   close();
 }
-async function copyComment(body: string) {
+async function copyComment(body: string, message = "댓글 내용을 복사했습니다.") {
   try {
     await navigator.clipboard.writeText(body);
   } catch {
@@ -923,7 +923,7 @@ async function copyComment(body: string) {
       if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
     }
   }
-  msg("댓글 내용을 복사했습니다.");
+  msg(message);
 }
 async function copyInstant(){
   try{await navigator.clipboard.writeText(instantScript);msg("추가 코드를 복사했습니다.");}
@@ -1422,7 +1422,7 @@ async function signout() {
                 {{ reply.comment ? "댓글 수정 중" : user(replyTarget?.author).name+"에게 답글 남기는 중" }}
                 <button class="push" aria-label="작성 취소" @click="reply.comment ? reply = {body:'',key:uid(),files:[]} : reply.parent=null"><X/></button>
               </div>
-              <Editor
+              <Editor @copy-markdown="copyComment($event, '마크다운 원문을 복사했습니다.')" @feedback="msg"
                 v-model="reply.body"
                 :assistants="commentUsers.filter(u => u.owner === me.id)"
                 :users="commentUsers"
@@ -1468,7 +1468,7 @@ async function signout() {
               <option v-for="s in states">{{ s }}</option>
             </select>
           </div>
-          <Editor
+          <Editor @copy-markdown="copyComment($event, '마크다운 원문을 복사했습니다.')" @feedback="msg"
             v-model="form.body"
             :users="participants"
             :assistants="eligible.filter(u => u.owner === me.id)"

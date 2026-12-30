@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, nextTick } from "vue";
 import {
-  UsersRound,
+  Copy, ClipboardPaste, UsersRound,
   Bold,
   List,
   Link,
@@ -15,7 +15,7 @@ import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
 const model = defineModel<string>({ required: true });
 const props = defineProps<{ users: any[]; assistants: any[]; files: any[] }>();
-const emit = defineEmits(["upload", "includeAssistants", "removeFile"]);
+const emit = defineEmits(["copyMarkdown", "feedback", "upload", "includeAssistants", "removeFile"]);
 const el = ref<HTMLTextAreaElement>(),
   matches = ref<any[]>([]),
   index = ref(0);
@@ -95,6 +95,28 @@ function key(e: KeyboardEvent) {
       ?.scrollIntoView({ block: "nearest" }),
   );
 }
+function copyMarkdown() {
+  const e = el.value!;
+  emit("copyMarkdown", e.value.slice(e.selectionStart, e.selectionEnd) || e.value);
+}
+async function pasteMarkdown() {
+  const e = el.value!;
+  const { value, selectionStart, selectionEnd } = e;
+  let text: string;
+  try {
+    text = (await navigator.clipboard.readText()).replace(/\r\n?/g, "\n");
+  } catch {
+    e.focus();
+    emit("feedback", "클립보드를 읽을 수 없습니다. 입력란을 길게 누르거나 Ctrl+V로 붙여넣어 주세요.");
+    return;
+  }
+  if (!text) return emit("feedback", "클립보드에 붙여넣을 텍스트가 없습니다.");
+  if (el.value !== e || e.value !== value) return emit("feedback", "입력 내용이 바뀌었습니다. 다시 붙여넣어 주세요.");
+  e.focus();
+  e.setRangeText(text, selectionStart, selectionEnd, "end");
+  model.value = e.value;
+  suggest();
+}
 function selectFiles(event: Event) {
   const input = event.target as HTMLInputElement;
   if (input.files?.length) emit("upload", Array.from(input.files));
@@ -131,6 +153,10 @@ function paste(event: ClipboardEvent) {
           type="file"
           multiple @change="selectFiles"
       /></label>
+      <span class="markdown-actions">
+        <button type="button" :disabled="!model" @mousedown.prevent @click="copyMarkdown" title="선택 영역 또는 본문 전체를 마크다운으로 복사"><Copy/>마크다운 복사</button>
+        <button type="button" @mousedown.prevent @click="pasteMarkdown"><ClipboardPaste/>마크다운 붙여넣기</button>
+      </span>
     </div>
     <textarea
       ref="el"
@@ -166,3 +192,8 @@ function paste(event: ClipboardEvent) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.markdown-actions {display:flex;flex-wrap:wrap;gap:4px 12px}
+.markdown-actions button {display:inline-flex;align-items:center;gap:4px;font-size:12px;min-height:30px;color:var(--purple)}
+</style>
