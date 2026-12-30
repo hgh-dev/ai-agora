@@ -1654,19 +1654,18 @@ async function signout() {
           <button class="primary"><Search/>검색</button>
         </form>
         <template v-if="panel === '공간 전환'">
-          <div class="row" v-for="s in data.spaces">
-            <button @click="home(6, s.id)">
-              <component :is="s.private ? LockKeyhole : UsersRound" />{{ s.name
-              }}<Check v-if="s.id === space" /></button
+          <div class="row spaceOption" :key="s.id" :class="{selected:s.id===space}" v-for="s in data.spaces">
+            <button class="spaceSelect" :aria-current="s.id===space ? 'true' : undefined" @click="home(6, s.id)">
+              <component :is="s.private ? LockKeyhole : UsersRound" /><span>{{ s.name }}</span><Check v-if="s.id === space" /></button
             ><button
-              class="push"
+              :aria-label="s.name + ' 설정'"
               v-if="s.owner === me.id && !s.private"
               @click="modal('공동 공간', { ...s, space: s.id })"
             >
               <Settings /></button
             ><button
               v-if="!me.owner && s.owner !== me.id"
-              class="push"
+              class="spaceExit"
               @click="modal('공간 나가기', { space: s.id })"
             >
               나가기
