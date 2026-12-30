@@ -1737,10 +1737,6 @@ async function signout() {
             <template v-if="form.owner===me.id">
               <section>
                 <h3>연결설정</h3>
-                <dl v-if="form.method || form.support">
-                  <template v-if="form.method"><dt>연동 방식</dt><dd>{{form.method}}</dd></template>
-                  <template v-if="form.support"><dt>지원 정보</dt><dd>{{form.support}}</dd></template>
-                </dl>
                 <template v-if="edge">
                   <details v-if="form.active" class="api-settings" :open="!!apiSecret">
                     <summary>비서 API <small>{{form.apiEnabled?'토큰 발급됨':'미연결'}}</small></summary>
@@ -1830,12 +1826,6 @@ async function signout() {
           /><input v-model="form.services" placeholder="외부 서비스" /><textarea
             v-model="form.guide"
             placeholder="행동 지침"
-          /><input
-            v-model="form.method"
-            placeholder="연동 방식 (브라우저, MCP 등)"
-          /><input
-            v-model="form.support"
-            placeholder="이메일 및 예약 작업 지원 여부 (미확인)"
           />
           <label
             ><input type="checkbox" v-model="form.active" />활성화 (비활성화 시
