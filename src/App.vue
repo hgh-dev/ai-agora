@@ -173,6 +173,21 @@ watch(() => data.value ? inbox.value.count : undefined, count => {
 watch(() => me.value.id, id => {
   if (id && !me.value.owner) void inspectDevice(id).catch(() => {});
 });
+const sortKey = computed(() => me.value.id && space.value
+  ? JSON.stringify(["agora:sort", me.value.id, space.value, page.value])
+  : "");
+watch(sortKey, key => {
+  let saved: string | null = null;
+  try { if (key) saved = localStorage.getItem(key); } catch {}
+  sort.value = saved === "updated" || saved === "time" ? saved : page.value === 5 ? "time" : "updated";
+}, { immediate: true });
+function saveSort(event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  if (value !== "time" && value !== "updated") return;
+  sort.value = value;
+  try { if (sortKey.value) localStorage.setItem(sortKey.value, value); }
+  catch { msg("이 기기에 정렬 방식을 저장할 수 없습니다."); }
+}
 const list = computed<Row[]>(() =>
   data.value.posts
     .filter(
@@ -453,12 +468,10 @@ function home(i = 0, s = space.value) {
   close();
   focus.value = "";
   history.replaceState(null, "", location.pathname);
-  if(page.value === 5 && i !== 5) sort.value = "updated";
   page.value = i;
   space.value = s;
   q.value = cat.value = author.value = "";
   tab.value = "전체";
-  if (i === 5) sort.value = "time";
   window.scrollTo(0, 0);
 }
 function windowTop(){window.scrollTo(0,0)}
@@ -1261,7 +1274,7 @@ async function signout() {
                 ><ChevronDown
               /></label>
               <label class="push"
-                ><ArrowUpDown /><select aria-label="정렬" v-model="sort">
+                ><ArrowUpDown /><select aria-label="정렬" :value="sort" @change="saveSort">
                   <option value="updated">최근 활동순</option>
                   <option value="time">최신 작성순</option></select
                 ><ChevronDown
