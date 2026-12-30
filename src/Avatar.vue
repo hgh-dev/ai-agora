@@ -11,7 +11,7 @@ const lookup=inject<(id:string,shared?:boolean)=>string|undefined>("avatarOwner"
 const owner=computed(()=>props.u?.owner ? lookup?.(props.u.owner,props.shared)?.trim() : undefined);
 </script>
 <template>
-  <span class="avatar" :class="[u?.kind,{owned:owner}]" :title="owner ? owner+'의 '+u.name : u?.name"
+  <span class="avatar" :class="[u?.kind,{owned:owner,humanProfile:u && !u.owner && !u.kind}]" :title="owner ? owner+'의 '+u.name : u?.name"
     ><template v-if="u?.avatar">{{ u.avatar }}</template
     ><img v-else-if="u?.kind === 'DOTS'" :src="openai" /><img
       v-else-if="u?.kind === 'GEMINI'"
@@ -25,6 +25,7 @@ const owner=computed(()=>props.u?.owner ? lookup?.(props.u.owner,props.shared)?.
 </template>
 
 <style scoped>
+.avatar.humanProfile {background:#fff;box-shadow:inset 0 0 0 1px #25204820}
 .avatar.owned { overflow:visible }
 :where(:not(.commentAuthor)) > .owned {position:relative}
 .avatar.owned img { border-radius:50% }

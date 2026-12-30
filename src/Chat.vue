@@ -114,6 +114,40 @@ function stopHold() {
 const mode = ref("menu"),
   copyError = ref(false);
 const snapshot = ref({ last: "", count: 0 });
+const colors=[["연보라","#e6ddfa"],["민트","#d5eee7"],["하늘","#d9ebff"],["살구","#ffe1d2"],["크림","#fff1c7"],["회색","#e4e7ed"]];
+const colorKey="agora:color:"+p.me+":"+roomId;
+const background=ref(colors[p.chat.shared?1:0][1]);
+try{const saved=localStorage.getItem(colorKey);if(saved && colors.some(c=>c[1]===saved))background.value=saved}catch{}
+function paint(color:string){
+  background.value=color;
+  try{localStorage.setItem(colorKey,color)}catch{}
+}
+const caret=ref(-1)
+function syncCaret(){caret.value=input.value?.selectionStart??-1}
+const query=computed(()=>caret.value<0?null:draft.value.slice(0,caret.value).match(/(?:^|\s)@([\p{L}\d_]*)$/u)?.[1]??null)
+const matches=computed(()=>query.value===null?[]:p.chat.members.filter(id=>{
+  const u=p.user(id);
+  return [u.handle,u.name].some(v=>v.toLowerCase().includes(query.value!.toLowerCase()))
+}))
+function mention(id:string){
+  const el=input.value;
+  if(!el || sending.value)return;
+  syncCaret();
+  const start=query.value===null?el.selectionStart:caret.value-query.value.length-1;
+  const left=draft.value.slice(0,start);
+  const prefix=left+(left&&!/\s$/.test(left)?" ":"")+"@"+p.user(id).handle+" ";
+  const text=prefix+draft.value.slice(el.selectionEnd);
+  if(text.length>2000){photoError.value="메시지는 2000자까지 입력할 수 있습니다.";removal.value?.close();return}
+  draft.value=text;
+  caret.value=-1;
+  removal.value?.close();
+  nextTick(()=>{el.focus();el.setSelectionRange(prefix.length,prefix.length)});
+}
+function participants(){
+  selected.value=undefined;
+  mode.value="participants";
+  removal.value?.showModal();
+}
 function options() {
   selected.value = undefined;
   mode.value = "room";
@@ -282,14 +316,15 @@ watch(
 );
 </script>
 <template>
-  <section class="talk">
+  <section class="talk" :style="{backgroundColor:background}">
     <div class="people sheetTitle" @pointerdown="$emit('start',$event)" @pointermove="$emit('move',$event)"
       @pointerup="$emit('end',$event)" @pointercancel="$emit('end',$event)" @lostpointercapture="$emit('end',$event)">
-      <strong :title="chat.name">{{chat.shared?chat.name+" 단톡방":"개인 단톡방"}}</strong> 참여자 {{ chat.members.length }}명
-      <div class="faces">
+      <strong :title="chat.name">{{chat.shared?chat.name+" 단톡방":"개인 단톡방"}}</strong>
+      <button class="memberButton" aria-label="참여자 목록" @click="participants">참여자 {{ chat.members.length }}명
+      <span class="faces">
         <Avatar :shared="chat.shared" v-for="id in chat.members" :key="id" :u="user(id)" />
-      </div>
-      <button v-if="chat.canReset" aria-label="단톡방 메뉴" @click="options">
+      </span></button>
+      <button aria-label="단톡방 메뉴" @click="options">
         <EllipsisVertical />
       </button>
       <button aria-label="단톡방 닫기" @click="$emit('dismiss')"><X/></button>
@@ -353,7 +388,7 @@ watch(
                 :id="m.id" :space="roomId"
                 :until="m.photoUntil"
                 @loaded="!away && bottom()"
-              /><template v-for="(part,k) in linkParts(m.body)" :key="k"><a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer" draggable="false">{{ part.text }}</a><template v-else>{{ part.text }}</template></template>
+              /><b class="called" v-if="m.mentioned">@ 나를 호출함</b><template v-for="(part,k) in linkParts(m.body)" :key="k"><a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer" draggable="false">{{ part.text }}</a><template v-else>{{ part.text }}</template></template>
             </div>
           </div>
           <div class="meta">
@@ -367,18 +402,15 @@ watch(
               })
             }}
           </div>
-          <button
-            class="respond"
-            title="답글"
-            aria-label="답글"
-            @click="reply(m)"
-          >
-            <Reply />
-          </button>
         </div>
       </template>
     </div>
     <div class="foot">
+      <div v-if="matches.length" class="mentionChoices">
+        <button v-for="id in matches" :key="id" @mousedown.prevent @click="mention(id)">
+          <Avatar :shared="chat.shared" :u="user(id)"/>@{{user(id).handle}}
+        </button>
+      </div>
       <button v-if="away" class="down" aria-label="최신 메시지" @click="bottom">
         <ArrowDown />
       </button>
@@ -425,7 +457,8 @@ watch(
           <ImagePlus />
         </button>
         <textarea
-          ref="input"
+          ref="input" @input="syncCaret" @click="syncCaret" @keyup="syncCaret"
+          @keydown.esc="e=>{if(matches.length){e.stopPropagation();caret=-1}}"
           @paste="
             (e) => {
               const f = e.clipboardData?.files[0];
@@ -458,9 +491,21 @@ watch(
       aria-label="단톡방 작업"
       @close="selected = undefined"
     >
-      <div v-if="mode === 'room'" class="actions">
+      <div v-if="mode==='participants'" class="actions participants">
+        <strong>참여자 {{chat.members.length}}명</strong><p>선택하면 메시지에 멘션이 추가됩니다.</p>
+        <button v-for="id in chat.members" :key="id" @click="mention(id)">
+          <Avatar :shared="chat.shared" :u="user(id)"/>@{{user(id).handle}}
+        </button>
+        <button @click="removal?.close()">닫기</button>
+      </div>
+      <div v-else-if="mode === 'room'" class="actions">
+        <strong>단톡방 배경색</strong>
+        <p>이 기기의 현재 단톡방에만 적용됩니다.</p>
+        <div class="palette">
+          <button v-for="[name,color] in colors" :key="color" :style="{backgroundColor:color}" :aria-pressed="background===color" @click="paint(color)">{{name}}</button>
+        </div>
         <button @click="removal?.close()">취소</button>
-        <button :disabled="!chat.rows.length" @click="confirmReset">
+        <button v-if="chat.canReset" :disabled="!chat.rows.length" @click="confirmReset">
           <Trash2 />단톡방 초기화
         </button>
       </div>
@@ -474,6 +519,7 @@ watch(
         <button :disabled="blocked" @click="resetRoom">전체 삭제</button>
       </template>
       <div v-else-if="mode === 'menu'" class="actions">
+        <button @click="removal?.close(); selected && reply(selected)"><Reply/>답글 달기</button>
         <button :disabled="!selected?.body" @click="copyText">
           <Copy />내용 복사
         </button>
@@ -651,14 +697,18 @@ form button {
 .mine .meta {
   text-align: right;
 }
-.respond {
-  padding: 5px;
-  color: #45596a;
-}
-.respond svg {
-  width: 16px;
-  height: 16px;
-}
+.talk .sheetTitle::before{background:#000}
+.people .memberButton{width:auto;min-width:0;flex:1;white-space:nowrap;gap:6px;color:#182635}
+.memberButton .faces{min-width:0;margin-left:0}
+.people>button:not(.memberButton){flex:none;color:#182635}
+.people strong{color:#182635;flex:none;max-width:36%}
+.removeBox{max-height:75dvh;color:var(--ink);overflow:auto}
+.removeBox .participants button,.mentionChoices button{width:100%;display:flex;justify-content:flex-start;gap:10px;padding:10px;overflow-wrap:anywhere}
+.mentionChoices{position:absolute;bottom:100%;left:8px;max-height:30dvh;overflow:auto;overscroll-behavior:contain;border-radius:14px;background:var(--card);color:var(--ink);width:min(330px,95%);box-shadow:0 4px 20px #19123824}
+.palette{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.palette button{color:#202337;border-radius:10px}
+.palette button[aria-pressed=true]{outline:2px solid var(--purple)}
+.called{display:block;color:#633bb3;font-size:12px}
 .foot {
   position: relative;
   background: white;

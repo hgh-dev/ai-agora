@@ -342,3 +342,15 @@ test("공동방과 개인방 격리, 비서 API 답글과 의제 댓글, 탈퇴"
  assert.equal(view(d,"a").chat.rows.length,1);
  assert.equal(view(d,"a").sharedChats[0].rows.length,0);
 });
+
+test("단톡방 멘션은 해당 방의 지정된 참여자에게만 표시",()=>{
+ const {d,a,b,space}=setup();
+ const bot=d.users.find(u=>u.id===a);
+ bot.apiHash="test";
+ apply(d,"a","chatSend",{space,body:"@"+bot.handle+" 확인"});
+ const call=op=>assistant(d,a,{op,space,chat:true},"");
+ assert.equal(call("chat").messages[0].mentioned,true);
+ assert.equal(call("updates").chat_rooms.find(c=>c.space===space).mention_count,1);
+ assert.equal(view(d,b).sharedChats[0].rows[0].mentioned,false);
+ assert.equal(view(d,a).sharedChats[0].rows[0].mentioned,true);
+});

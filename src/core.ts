@@ -218,7 +218,7 @@ export function view(d: DB, id: string) {
     const {members,messages}=chatRoom(d,me,room.id);
     const rows=messages.filter(m=>m.to.includes(id)).map(m=>({
       photoUntil:m.photoUntil, id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
-      unread:!m.read.includes(id),
+      unread:!m.read.includes(id), mentions:m.mentions||[], mentioned:!!m.mentions?.includes(id),
       remaining:m.to.filter(i=>members.includes(i) && !m.read.includes(i)).length
     }));
     return {space:room.id,name:room.name,shared:!room.private,canReset:room.owner===id,members,rows};
@@ -373,7 +373,10 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       return;
     }
     check(!x.parent || messages.some(m=>m.id===x.parent && m.to.includes(id)));
-    (owner.chat??=[]).push({space:tag,id:uid(),author:id,time:now,body:str(x.body,2000,!!x.jpeg),parent:x.parent||null,to:members,read:[id]});
+    const body=str(x.body,2000,!!x.jpeg);
+    const handles=new Set(Array.from(body.matchAll(/(?:^|\s)@([\p{L}\d_]+)/gu),m=>m[1].toLowerCase()));
+    const mentions=d.users.filter(u=>members.includes(u.id) && handles.has(u.handle.toLowerCase())).map(u=>u.id);
+    (owner.chat??=[]).push({space:tag,id:uid(),author:id,time:now,body,mentions,parent:x.parent||null,to:members,read:[id]});
 
     return;
   }

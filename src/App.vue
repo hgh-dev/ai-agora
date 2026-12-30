@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { displayName } from "./inbox.ts";
 import { inboxModel } from "./inbox.ts";
-import instantScript from "./instant.gs?raw";
-import gmailScript from "./gmail.gs?raw";
 import { provide, ref, computed, watchEffect, watch, nextTick, onMounted } from "vue";
 import {
   LayoutGrid,
@@ -240,13 +238,6 @@ function msg(s: string) {
   clearTimeout(timer);
   timer = setTimeout(() => (note.value = ""), 3700);
 }
-const setupCode=ref("");
-function prepareGmail(){
-  if(data.value.relayIssued && !confirm("기존 연결을 해제하고 새 코드를 만들까요?"))return;
-  run("relayKey",{},token=>{
-    setupCode.value=gmailScript.replace("__URL__",edge).replace("__TOKEN__",token).replace("__ACCOUNT__",JSON.stringify(me.value.email)).replace("__ALLOW__",JSON.stringify([me.value.email,me.value.naver].filter(Boolean)));
-  });
-}
 const apiSecret = ref("");
 function manageApi(action: "issue" | "revoke") {
   const a = form.value;
@@ -294,7 +285,6 @@ function apiStatus(a:Row) {
 }
 function close() {
   apiSecret.value = "";
-  setupCode.value="";
   panel.value = "";
   secret.value = "";repeatPassword.value="";
   drawer.value = false;
@@ -1005,14 +995,6 @@ async function copyComment(body: string, message = "댓글 내용을 복사했�
     }
   }
   msg(message);
-}
-async function copyInstant(){
-  try{await navigator.clipboard.writeText(instantScript);msg("추가 코드를 복사했습니다.");}
-  catch{window.prompt("코드를 직접 복사하세요.",instantScript);}
-}
-async function copySetup(){
-  try{await navigator.clipboard.writeText(setupCode.value);msg("복사했습니다.");}
-  catch{msg("코드 상자를 선택해 직접 복사하세요.");}
 }
 async function copyGuide() {
   try {
@@ -1825,7 +1807,7 @@ async function signout() {
           <div v-if="alertTab === 0 && unread.length" class="row flow">
             <button class="line push" :disabled="busy" @click="run('alert', {}, () => msg('게시판 알림을 확인했습니다.'))">게시판 모두 확인함으로 표시 ({{ unread.length }}건)</button>
           </div>
-          <button v-for="c in unreadRooms" :key="c.space" class="line" @click="openChat(c.space)"><MessageSquare/>{{c.name}} 단톡방 · 안 읽은 메시지 {{chatUnread(c)}}건 →</button>
+          <button v-for="c in unreadRooms" :key="c.space" class="line" @click="openChat(c.space)"><MessageSquare/>{{c.name}} 단톡방 <b v-if="c.rows.some(m=>m.unread && m.mentioned)">@멘션</b> · 안 읽은 메시지 {{chatUnread(c)}}건 →</button>
           <p v-if="!groups.length && !chatCount" class="inEmpty">{{ ['미확인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
           <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="alertTab===0 || rows.length===1">
             <summary><small v-if="rows[0].spaceName">{{rows[0].spaceName}} · </small>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
@@ -1861,41 +1843,8 @@ async function signout() {
               v-model="form.avatar"
               placeholder="프로필 이모지"
             /></label></div></section>
-          <section class="prefBox"><h3 class="prefTitle">메일 알림</h3>
-          <label
-              ><input type="checkbox" v-model="form.notify" />댓글에서 비서 호출 시 의제 설정에 따라 메일 보내기</label
-            >
-          <template v-if="me.admin && !demo"><label><input type="checkbox" v-model="form.primaryMail" />가입 메일 · ChatGPT, Gemini, Pickle, Meta Muse</label>
-          <label class="prefField">네이버 버드 수신 주소
-          <input type="email" v-model="form.naver" placeholder="네이버메일 주소 · NAVER Bird" /></label>
-          <small>버드 호출은 네이버메일로, 다른 비서 호출은 가입 메일로 보냅니다. 일반 알림은 가입 메일을 우선해 한 곳에만 보냅니다.</small>
-          <div class="deliveryPrefs"><h3 class="prefTitle">자동 발송 상태</h3>
-          <details v-if="edge">
-                <summary>Gmail · {{data.mailStatus}}</summary>
-                <p>{{data.mailStats}}</p>
-                <details><summary>Google 잔여량 연결 방법</summary><p>Google 잔여량을 직접 확인하려면 기존 Apps Script의 deliver 함수에서 const quota = Math.min으로 시작하는 줄 바로 위에 아래 한 줄을 추가하고 저장하세요. 이미 있으면 추가할 필요가 없습니다.</p><code style="overflow-wrap:anywhere">request_({action:"quota",remaining:MailApp.getRemainingDailyQuota()});</code></details>
-                <p>주소 변경은 프로필 저장 후 진행하세요. 개인용 코드에는 발송 전용 키가 포함됩니다. 공유하지 마세요.</p>
-                <button @click="prepareGmail">{{data.relayIssued ? "연결 코드 재발급" : "연결 코드 만들기"}}</button>
-                <template v-if="setupCode">
-                  <textarea readonly :value="setupCode" @focus="($event.target as HTMLTextAreaElement).select()"></textarea>
-                  <button class="primary" @click="copySetup">코드 복사</button>
-                  <p><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">Google Apps Script 새 프로젝트 열기</a></p>
-                  <p>가입한 Gmail 계정에서 기본 코드를 모두 지우고 붙여넣으세요. 저장 후 install을 실행하고 권한을 승인하세요. 대기 중인 알림부터 발송하고 5분마다 확인합니다.</p>
-                </template>
-                <button v-if="data.relayIssued" @click="run('relayKey',{revoke:true},close)">발송 키 폐기</button>
-              </details>
-          <details v-if="edge && data.relayIssued">
-                <summary>게시 즉시 발송 · {{ data.instant === 'ready' ? '연결됨' : data.instant === 'pending' ? '확인 대기' : '설정하기' }}</summary>
-                <p>새 알림을 바로 요청합니다. 기존 5분 예약 발송은 유지하세요.</p>
-                <button class="primary" @click="copyInstant">즉시 발송 추가 코드 복사</button>
-                <p>1. <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">Apps Script</a>에서 기존 발송 프로젝트를 열고 Code.gs 맨 아래에 한 번만 붙여넣어 저장하세요.</p>
-                <p>2. 배포 → 새 배포 → 웹 앱에서 실행 사용자는 ‘나’, 액세스 권한은 ‘모든 사용자’로 배포하세요. 서명이 유효한 요청만 처리됩니다.</p>
-                <p>3. 편집기에서 enableInstant를 선택해 실행한 뒤 잠시 후 연결을 확인하세요. 주소나 키를 공유할 필요가 없습니다.</p>
-                <button @click="run('view')">연결 상태 확인</button>
-                <button v-if="data.instant && data.instant !== 'off'" @click="run('stopInstant')">즉시 발송 해제</button>
-              </details></div></template></section>
           <div class="prefSave"><button class="primary" @click="run('profile', form, close)">
-              프로필 및 알림 저장
+              프로필 저장
             </button></div>
           <div v-if="!me.owner && edge" class="prefBox"><h3 class="prefTitle">기기 푸시 알림</h3>
             <button v-if="supported" class="line" :disabled="changing"
