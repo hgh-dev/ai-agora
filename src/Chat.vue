@@ -148,6 +148,12 @@ function participants(){
   mode.value="participants";
   removal.value?.showModal();
 }
+function dismissBackdrop(e:MouseEvent) {
+  const box=removal.value;
+  if(!box)return;
+  const r=box.getBoundingClientRect();
+  if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)box.close();
+}
 function options() {
   selected.value = undefined;
   mode.value = "room";
@@ -488,26 +494,27 @@ watch(
     <dialog
       class="removeBox"
       ref="removal"
+      @click.self="dismissBackdrop"
       aria-label="단톡방 작업"
       @close="selected = undefined"
     >
-      <div v-if="mode==='participants'" class="actions participants">
+      <div v-if="mode==='participants'" class="chatActions participants">
         <strong>참여자 {{chat.members.length}}명</strong><p>선택하면 메시지에 멘션이 추가됩니다.</p>
         <button v-for="id in chat.members" :key="id" @click="mention(id)">
           <Avatar :shared="chat.shared" :u="user(id)"/>@{{user(id).handle}}
         </button>
         <button @click="removal?.close()">닫기</button>
       </div>
-      <div v-else-if="mode === 'room'" class="actions">
+      <div v-else-if="mode === 'room'" class="chatActions">
         <strong>단톡방 배경색</strong>
         <p>이 기기의 현재 단톡방에만 적용됩니다.</p>
         <div class="palette">
           <button v-for="[name,color] in colors" :key="color" :style="{backgroundColor:color}" :aria-pressed="background===color" @click="paint(color)">{{name}}</button>
         </div>
-        <button @click="removal?.close()">취소</button>
         <button v-if="chat.canReset" :disabled="!chat.rows.length" @click="confirmReset">
           <Trash2 />단톡방 초기화
         </button>
+        <button @click="removal?.close()">닫기</button>
       </div>
       <template v-else-if="mode === 'reset'">
         <strong>{{chat.name}} 단톡방을 초기화할까요?</strong>
@@ -518,7 +525,7 @@ watch(
         <button autofocus @click="removal?.close()">취소</button>
         <button :disabled="blocked" @click="resetRoom">전체 삭제</button>
       </template>
-      <div v-else-if="mode === 'menu'" class="actions">
+      <div v-else-if="mode === 'menu'" class="chatActions">
         <button @click="removal?.close(); selected && reply(selected)"><Reply/>답글 달기</button>
         <button :disabled="!selected?.body" @click="copyText">
           <Copy />내용 복사
@@ -566,28 +573,31 @@ watch(
   background: var(--card);
   color: var(--text);
   width: min(330px, 90vw);
-  padding: 22px;
+  padding: 16px 16px 10px;
 }
+.chatActions > button:last-child {border-top:1px solid var(--border);border-radius:0;margin-top:4px}
+.removeBox .participants button:last-child {justify-content:center}
+.removeBox:has(.chatActions) {padding-bottom:6px}
 .removeBox::backdrop {
   background: #0007;
 }
 .removeBox p {
   font-size: 14px;
-  margin: 12px 0 18px;
+  margin: 6px 0 12px;
 }
 .removeBox button {
   width: 50%;
   padding: 12px;
   justify-content: center;
 }
-.removeBox .actions button {
+.removeBox .chatActions button {
   display: flex;
   gap: 8px;
   width: 100%;
 }
 .removeBox .danger,
 .removeBox > button:last-child,
-.removeBox .actions button:has(svg.lucide-trash-2) {
+.removeBox .chatActions button:has(svg.lucide-trash-2) {
   color: #dc3545;
   font-weight: 700;
 }

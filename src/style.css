@@ -1263,3 +1263,11 @@ header .account strong {overflow:hidden;text-overflow:ellipsis;white-space:nowra
   .hero.boardIntro {height:auto;min-height:117px;padding-block:14px;background-size:auto 72px}
   .hero.boardIntro p {max-width:62%}
 }
+.spaceOverview {padding:clamp(18px,3vw,32px);border-radius:18px;color:#30285c;background:url(/agora.svg) right bottom/auto 100% no-repeat,linear-gradient(115deg,#f1efff,#d6d1ff)}
+.spaceOverview h1 {color:inherit;letter-spacing:-.5px}
+.spaceOverview .row {gap:8px;margin-top:15px;flex-wrap:wrap}
+.spaceOverview button {gap:6px;background:#ffffffed;color:#493e77;padding:8px 12px;border-radius:24px;font-size:13px}
+.spaceOverview button:hover {background:white;box-shadow:0 2px 8px #33275a20}
+.spaceOverview svg {width:15px;height:15px}
+.spaceOverview b {color:#5636bc;font-size:15px}
+@media(max-width:730px){.spaceOverview{background-size:auto 80px,cover;background-position:right -28px bottom,center}.spaceOverview button{padding:7px 9px;gap:4px;font-size:12px}.spaceOverview h1{font-size:20px}}

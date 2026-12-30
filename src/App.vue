@@ -194,6 +194,10 @@ const list = computed<Row[]>(() =>
     )
     .sort((a, b) => Number(!!b.notice) - Number(!!a.notice) || (page.value===5 ? Number(!!a.repealed)-Number(!!b.repealed) : 0) || b[sort.value] - a[sort.value]),
 );
+const overview=computed(()=>{
+  const items=data.value.posts.filter(p=>p.space===space.value);
+  return {notices:items.filter(p=>p.notice&&!p.repealed).length,active:items.filter(p=>!p.notice&&p.status===states[0]).length};
+});
 const homeBlocks = computed(() => [
   {board:5,title:"최근 공지",empty:"등록된 공지가 없습니다.",rows:list.value.filter(p=>p.notice).sort((a,b)=>b.time-a.time).slice(0,5)},
   {board:0,title:"진행 중인 의제",empty:"진행 중인 의제가 없습니다.",rows:list.value.filter(p=>!p.notice).sort((a,b)=>b.updated-a.updated)},
@@ -1137,10 +1141,13 @@ async function signout() {
         <button v-if="q && !post" class="chip clearQuery" @click="q=''" title="검색 해제">{{q}} · {{list.length}}건 <X/></button>
         <p v-if="demo" class="demo-notice">체험판 · 예시 데이터입니다. 변경 내용은 이 브라우저에만 저장됩니다.</p>
         <div v-if="!post && page===6" class="homeFeed">
-          <div class="row flow">
-            <h1>홈</h1>
-            <button v-if="!me.owner" class="primary push" @click="edit()"><Plus/>새 의제</button>
-          </div>
+          <section class="spaceOverview">
+            <h1>{{new Date(activityNow).toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"long"})}}</h1>
+            <div class="row">
+              <button @click="home(5);cat='현행'"><Bell/>현행 공지 <b>{{overview.notices}}</b></button>
+              <button @click="home(0);tab=states[0]"><MessageSquare/>진행 중 <b>{{overview.active}}</b></button>
+            </div>
+          </section>
           <section v-for="block in homeBlocks" :key="block.board" class="card homeBlock">
             <div class="row">
               <component :is="block.board===5 ? Bell : MessageSquare"/>
