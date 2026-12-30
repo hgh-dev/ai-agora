@@ -440,7 +440,7 @@ option {
 .board > article {
   display: grid;
   align-items: center;
-  grid-template-columns: 44px minmax(0, 1fr) 126px 62px 88px 25px;
+  grid-template-columns: 44px minmax(0, 1fr) 62px 88px 25px;
   gap: 16px;
   min-height: 90px;
   border-top: 1px solid var(--border);
@@ -748,7 +748,7 @@ details > div {
     --side: 284px;
   }
   .board > article {
-    grid-template-columns: 42px 1fr 100px 46px 78px 20px;
+    grid-template-columns: 42px 1fr 46px 78px 20px;
     gap: 10px;
     padding: 16px;
   }

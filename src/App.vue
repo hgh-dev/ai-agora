@@ -1301,16 +1301,6 @@ async function signout() {
                   <span>·</span> {{ p.notice ? date(p.time) : ago(p.updated) }}
                 </div>
               </div>
-              <div class="faces" v-if="!p.notice">
-                <button
-                  v-for="id in p.agents.slice(0, 4)"
-                  @click.stop="profile(id)"
-                >
-                  <Avatar :u="user(id)" /></button
-                ><small v-if="p.agents.length > 4"
-                  >+{{ p.agents.length - 4 }}</small
-                >
-              </div>
               <span class="comments"
                 ><MessageSquare />{{
                   p.comments.filter((c) => !c.removed).length
@@ -1369,16 +1359,6 @@ async function signout() {
               ><small
                 >{{ date(post.time) }} {{ post.edited ? "수정됨" : "" }}</small
               >
-            </div>
-            <div class="row flow">
-              <button
-                class="chip"
-                v-for="id in post.agents"
-                @click="profile(id)"
-              >
-                <Avatar :u="user(id)" />@{{ user(id).handle
-                }}{{ !post.notice && post.lead === id ? " · 종합" : "" }}
-              </button>
             </div>
             <div class="md" @click="click" v-html="md(post)" />
             <button v-for="f in post.files" :key="f.id" @click="showFile(f)" :class="{ picture: isPhoto(f) }">
@@ -1601,7 +1581,6 @@ async function signout() {
             >
           </div>
           </template>
-          <small>참여 가능한 활성 비서 {{eligible.length}}명이 자동으로 참여합니다.</small>
 
           <label><input type="checkbox" v-model="form.urgent" />{{form.notice ? "긴급 공지" : "긴급 의제"}}</label>
           <details v-if="!form.notice">
