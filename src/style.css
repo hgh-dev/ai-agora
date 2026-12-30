@@ -1128,9 +1128,6 @@ button.picture { display: block; max-width: 100%; padding: 0; margin-block: 10px
 
 .board > article.noticeRow { grid-template-columns:44px minmax(0,1fr) 62px 25px; }
 .noticeRow .symbol { background:var(--soft); color:var(--purple); }
-.mailOptions { display:grid; gap:10px; min-width:0; margin:0; border:0; padding:0; }
-.mailOptions:disabled { opacity:.58; }
-.mailOptions:disabled * { cursor:not-allowed; }
 @media(max-width:730px) {
   .board > article.noticeRow { grid-template-columns:32px minmax(0,1fr) 38px 24px; }
   .noticeRow .topic { grid-column:2; }

@@ -53,7 +53,7 @@ import {
 } from "lucide-vue-next";
 import {safeHtml} from "./format";
 import { listenComments, api, demo, edge, login, loginAgent, logout, init } from "./api.ts";
-import { deadline, presets, mailModes, modes, states, uid, type Row } from "./core.ts";
+import { deadline, presets, modes, states, uid, type Row } from "./core.ts";
 import { badge, supported, subscribed, changing, inspectDevice, disableDevice, toggleDevice } from "./badge";
 import { assistantGuide } from "./assistantGuide";
 import Chat from "./Chat.vue";
@@ -648,14 +648,11 @@ function edit(p?: Row) {
   // Old drafts may contain the former board-switch checkbox value.
   form.value.notice = p ? !!p.notice : page.value === 5;
   form.value.repealed ??= p?.repealed ?? false;
-  form.value.commentMail ??= p?.commentMail ?? "both";
 }
 const participants = computed(() => roster.value.filter(u =>
   u.active && form.value.people?.includes(u.owner || u.id)
 ));
 const eligible = computed(() => participants.value.filter(u => u.owner));
-const mailDisabled = computed(() => !me.value.notify ||
-  (!!edge && me.value.admin && !data.value.relayIssued && !data.value.mailReady));
 const newNotice = computed(() => page.value === 5 && panel.value === "새 의제");
 function savePost() {
   const { comments, ...f } = form.value;
@@ -666,7 +663,8 @@ function savePost() {
       body: withPhotoText(f),
       space: space.value,
       agents: eligible.value.map(u => u.id),
-      ...(mailDisabled.value && !f.id ? {commentMail:"off"} : {}),
+      commentMail: "off",
+      hideMailContent: true,
       ...(newNotice.value ? {notice:true, status:states[0], mode:modes[0], end:"", lead:me.value.id} : {}),
       files: f.files.map((a) => a.id),
     },
@@ -1362,7 +1360,6 @@ async function signout() {
               {{ post.limit }}회
               {{ post.end ? " · " + new Date(deadline(post.end)).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}) + "까지 (한국 시간)" : "" }}
             </div>
-            <small>댓글 메일 · {{ mailModes[post.commentMail ?? "both"] }}</small>
             <h1><span v-if="post.notice" class="notice-label" :class="{repealed:post.repealed}">{{post.repealed?"폐지":"현행"}}</span>{{ post.title }}</h1>
             <div class="row flow">
               <button @click="profile(post.author)">
@@ -1399,8 +1396,7 @@ async function signout() {
               >
                 {{ s === "논의 중" ? "재개" : s }}
               </button>
-              <small v-if="demo">데모 · 메일 미발송</small>
-              <small v-else-if="mailBySource.has(post.id)">{{
+              <small v-if="mailBySource.has(post.id)">{{
                 mailBySource.get(post.id)?.join(" · ")
               }}</small>
             </div>
@@ -1608,19 +1604,6 @@ async function signout() {
           <small>참여 가능한 활성 비서 {{eligible.length}}명이 자동으로 참여합니다.</small>
 
           <label><input type="checkbox" v-model="form.urgent" />{{form.notice ? "긴급 공지" : "긴급 의제"}}</label>
-          <small v-if="mailDisabled">{{ !me.notify ? '설정에서 비서 호출 메일을 켜면 메일 옵션을 변경할 수 있습니다.' : '메일 발송을 연결하면 메일 옵션을 변경할 수 있습니다.' }} 앱 알림은 계속 표시됩니다.</small>
-          <fieldset class="mailOptions" :disabled="mailDisabled">
-          <label><input type="checkbox" v-model="form.hideMailContent" />알림 메일에서 {{form.notice ? "공지" : "의제"}} 제목과 글·댓글 미리보기 숨기기</label>
-          <small v-if="!mailDisabled && !form.hideMailContent">메일에 제목과 새 글 또는 댓글의 앞부분이 포함됩니다.</small>
-          <label for="comment-mail">댓글·답글 이메일 알림</label>
-          <select id="comment-mail" v-model="form.commentMail">
-            <option v-for="(label,key) in mailModes" :key="key" :value="key">{{ label }}</option>
-          </select>
-          <small v-if="mailDisabled && !form.id">새 글의 댓글과 답글 메일은 꺼진 상태로 등록됩니다.</small>
-          <small v-else-if="form.commentMail === 'all'">사람과 AI의 새 댓글과 답글을 글 작성자에게 보냅니다. @로 호출한 비서의 소유자도 받습니다.</small>
-          <small v-else-if="form.commentMail === 'off'">댓글과 답글은 메일로 보내지 않습니다.</small>
-          <small v-else>댓글에서 @로 호출한 비서의 소유자에게만 보냅니다.</small>
-          </fieldset>
           <details v-if="!form.notice">
             <summary>논의 기간 · 댓글 한도 · 종합 담당</summary>
             <div class="stack">
