@@ -55,7 +55,11 @@ const visibleRows = computed(() =>
   p.chat.rows.slice(start.value, start.value + limit),
 );
 let shifting = false;
+function covered(){
+  return !!log.value?.closest("[inert]") || !!document.querySelector("dialog[open]");
+}
 async function bottom() {
+  if(covered())return;
   start.value = lastStart.value;
   await nextTick();
   const el = log.value;
@@ -74,7 +78,7 @@ async function jump(id: string) {
 }
 async function scroll() {
   const el = log.value;
-  if (!el || shifting) return;
+  if (!el || shifting || covered()) return;
   const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
   away.value = start.value < lastStart.value || gap > 55;
   const next = clamp(
@@ -226,6 +230,7 @@ function read() {
   if (
     !el ||
     p.blocked ||
+    covered() ||
     document.hidden ||
     !document.hasFocus() ||
     !navigator.onLine
@@ -245,6 +250,12 @@ function read() {
   if (ids.length) p.run("chatRead", { ids });
 }
 let timer: number;
+function resumeChat(){
+ if(!covered() && !away.value) bottom();
+}
+watch(()=>p.blocked,blocked=>{if(!blocked)nextTick(resumeChat)});
+onMounted(()=>document.addEventListener("close",resumeChat,true));
+onUnmounted(()=>document.removeEventListener("close",resumeChat,true));
 onMounted(() => {
   const first = p.chat.rows.find((m) => m.unread);
   if (first)

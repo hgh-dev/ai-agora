@@ -1050,9 +1050,7 @@ main:has(.editor textarea:focus) .jump { visibility: hidden; }
   padding: max(16px, env(safe-area-inset-top)) 0 14px;
   border-bottom: 1px solid var(--border);
 }
-body:has(.dialog.settingsFull) {
-  overflow: hidden;
-}
+
 
 .dialog.settingsFull { background: var(--bg); gap: 14px; }
 .settingsFull > .row:first-child { background: var(--bg); }
@@ -1137,7 +1135,6 @@ body:has(.dialog.settingsFull) {
   .noticeRow .topic { grid-column:2; }
   .noticeRow .star { grid-column:4; }
 }
-html:has(.inDialog), body:has(.inDialog) { overflow:hidden; overscroll-behavior:none; }
 .homeFeed { display:grid; gap:20px; grid-template-columns:minmax(0,1fr); }
 .homeFeed h1 { margin:0; font-size:23px; overflow-wrap:anywhere; }
 .homeBlock { overflow:hidden; }
@@ -1156,7 +1153,6 @@ aside nav > hr { border:0; border-top:1px solid var(--border); margin:6px 10px; 
 html { scroll-padding-top: 80px; }
 .showComments {width:100%;padding:18px; color:var(--ink)}
 .showComments span,.sheetTitle b,.replyInfo {color:var(--purple)}
-html:has(.sheetShade),body:has(.sheetShade){overflow:hidden;overscroll-behavior:none}
 .sheetShade {position:fixed;inset:0 0 auto;height:100dvh;background:#090b1977;z-index:4;display:flex;justify-content:center;align-items:end}
 .commentSheet {background:var(--card);color:var(--ink);width:100%;height:100%;padding-top:env(safe-area-inset-top);display:flex;flex-direction:column;overflow:hidden;animation:sheetUp .22s ease-out}
 @keyframes sheetUp{from{transform:translateY(100%)}}
@@ -1175,7 +1171,6 @@ html:has(.sheetShade),body:has(.sheetShade){overflow:hidden;overscroll-behavior:
 .composer .matches{max-height:125px}
 .replyInfo{font-size:13px;overflow-wrap:anywhere}
 @media(max-height:520px){.composer{max-height:65%}.sheetTitle{padding:4px 14px}.composer .editor textarea{min-height:40px}}
-html:has(aside.show),body:has(aside.show){overflow:hidden;overscroll-behavior:none}
 aside .scroll {overscroll-behavior:contain}
 .sheetTitle {touch-action:none;user-select:none;cursor:grab}
 .sheetTitle:active {cursor:grabbing}
@@ -1209,3 +1204,22 @@ aside .scroll {overscroll-behavior:contain}
   .thread .replyAction {padding:0 8px}
 }
 .notice-label.repealed { background:#646b78; color:white; }
+
+/* Keep each underlying scroll container at its current position. */
+html:has(.veil, .sheetShade, dialog[open]),
+body:has(.veil, .sheetShade, dialog[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+aside[inert] .scroll,
+main[inert] .talk .log,
+.talk:has(dialog[open]) .log,
+.sheetShade[inert] :is(.thread, .composer),
+.thread:has(.comment-options) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.dialog, dialog[open], .matches, .comment-options {
+  overscroll-behavior: contain;
+}
+.modal, .sheetShade { overscroll-behavior: none; }

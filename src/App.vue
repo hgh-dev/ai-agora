@@ -122,10 +122,15 @@ const groups = computed(()=>{
   }
   return [...map];
 });
+let returnFocus: HTMLElement | null = null;
 watch(panel, async (now,prev)=>{
-  if(now!=="알림" && prev!=="알림") return;
+  if(now && !prev) returnFocus=document.activeElement as HTMLElement | null;
   await nextTick();
-  document.querySelector<HTMLElement>(now==="알림" ? ".inTabs button" : ".bell")?.focus({preventScroll:true});
+  if(panel.value!==now)return;
+  const el=now ? document.querySelector<HTMLElement>(now==="알림" ? ".inTabs button" : ".modal .dialog")
+    : returnFocus;
+  el?.focus({preventScroll:true});
+  if(!now)returnFocus=null;
 });
 function dismissWaiting(items:Row[]) {
   run("alert",{dismissWaiting:items.map(a=>a.source)},()=>msg("내 답변 대기 목록에서 지웠습니다."));
@@ -320,7 +325,7 @@ watch(sheet,(shown,_,cleanup)=>{
     if(!sheetPane.value)return;
     sheetPane.value.style.height=(viewport?.height || innerHeight)+"px";
     sheetPane.value.style.top=(viewport?.offsetTop || 0)+"px";
-    if(reply.value.parent && document.activeElement?.tagName==="TEXTAREA")centerComment(reply.value.parent);
+    if(!panel.value && reply.value.parent && document.activeElement?.tagName==="TEXTAREA")centerComment(reply.value.parent);
   }
   nextTick(()=>{fit();sheetPane.value?.querySelector("button")?.focus({preventScroll:true})});
   viewport?.addEventListener("resize",fit);
@@ -847,9 +852,11 @@ onMounted(async () => {
     }
   };
   window.onkeydown = (e) => {
+    if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (e.key === "Escape" && commentMenu.value) {commentMenu.value="";return;}
     if (e.key === "Escape") { if(sheet.value && !panel.value) hideSheet(); else close(); }
     if (
-      e.key === "/" && !sheet.value &&
+      e.key === "/" && !drawer.value && !sheet.value &&
       !panel.value &&
       !["INPUT", "TEXTAREA"].includes((e.target as any).tagName)
     ) {
@@ -991,7 +998,7 @@ async function signout() {
   </section>
   <template v-else>
     <div v-if="drawer" class="veil" @click="close"></div>
-    <aside :inert="sheet || panel==='알림'" :class="{ show: drawer }">
+    <aside :inert="sheet || !!panel" :class="{ show: drawer }">
       <button class="brand" @click="home(6)">
         <img width="35" src="/logo.svg" />AI Agora
       </button>
@@ -1065,7 +1072,7 @@ async function signout() {
         </button>
       </div>
     </aside>
-    <main :inert="drawer || sheet || panel==='알림'">
+    <main :inert="drawer || sheet || !!panel">
       <header class="row">
         <button class="mobile" @click="drawer = true"><Menu /></button>
         <div class="row crumbs">
@@ -1441,14 +1448,12 @@ async function signout() {
     </main>
     <div v-if="panel" class="veil modal" @click.self="close">
       <section
-        :role="panel==='알림' ? 'dialog' : undefined"
-        :aria-modal="panel==='알림' ? true : undefined"
-        :aria-label="panel==='알림' ? '알림' : undefined"
+        role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1"
         class="card pad dialog stack"
         :class="{ inDialog: panel === '알림', settingsFull: panel === '설정', wide: panel === '새 의제' || panel === '의제 수정' }"
       >
         <div class="row">
-          <h2>{{ form.notice && panel === '새 의제' ? '새 공지' : form.notice && panel === '의제 수정' ? '공지 수정' : panel }}</h2>
+          <h2 id="panel-title">{{ form.notice && panel === '새 의제' ? '새 공지' : form.notice && panel === '의제 수정' ? '공지 수정' : panel }}</h2>
           <button class="push" @click="close"><X /></button>
         </div>
         <template v-if="panel === '새 의제' || panel === '의제 수정'">
