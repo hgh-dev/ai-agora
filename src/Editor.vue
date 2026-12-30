@@ -13,7 +13,7 @@ import {
   AtSign,
   Image as PhotoIcon,
   Paperclip,
-  Ellipsis,
+  Ellipsis, X, Copy, Type, ClipboardPaste, FileCode,
   Bold,
   Italic,
   Underline,
@@ -43,6 +43,7 @@ import {
 import { markdown, safeHtml } from "./format";
 import Photo from "./Photo.vue";
 import Avatar from "./Avatar.vue";
+const clipboardDialog = ref<HTMLDialogElement>();
 const model = defineModel<string>({ required: true });
 const props = defineProps<{
   users: any[];
@@ -434,6 +435,22 @@ async function switchMode() {
         >
       </button>
     </div>
+    <Teleport to="body">
+      <dialog ref="clipboardDialog" class="clipDialog" aria-label="복사 및 붙여넣기"
+        @click.self="clipboardDialog?.close()" @keydown.esc.stop>
+        <div @click="($event.target as Element).closest('button') && clipboardDialog?.close()">
+          <div class="row"><strong>복사 및 붙여넣기</strong>
+            <button class="push" aria-label="닫기"><X/></button>
+          </div>
+          <button @click="copy('rich')"><Copy/>서식 포함 복사</button>
+          <button @click="copy('plain')"><Type/>텍스트만 복사</button>
+          <button @click="copy('md')"><FileCode/>마크다운으로 복사</button>
+          <hr/>
+          <button @click="pasteMd"><ClipboardPaste/>마크다운으로 붙여넣기</button>
+          <button @click="switchMode"><Code/>마크다운 원문 보기</button>
+        </div>
+      </dialog>
+    </Teleport>
     <div class="noteBar">
       <input
         ref="pictures"
@@ -445,13 +462,6 @@ async function switchMode() {
       />
       <input ref="picker" hidden type="file" multiple @change="upload" />
       <div v-if="menu" class="noteMenu">
-        <template v-if="menu === 'more'">
-          <button @click="copy('rich')">서식 포함 복사</button
-          ><button @click="copy('plain')">텍스트만 복사</button>
-          <button @click="copy('md')">마크다운으로 복사</button
-          ><button @click="pasteMd">마크다운으로 붙여넣기</button
-          ><button @click="switchMode">마크다운 원문 보기</button>
-        </template>
         <template v-if="menu === 'add'">
           <button @click="picker?.click()"><Paperclip />파일 첨부</button
           ><button
@@ -563,7 +573,7 @@ async function switchMode() {
             <component :is="icon" />
           </button>
         </div>
-        <button title="더보기" class="push" @click="toggle('more')">
+        <button title="더보기" class="push" aria-haspopup="dialog" @click="menu='';clipboardDialog?.showModal()">
           <Ellipsis />
         </button>
       </div>
@@ -586,6 +596,21 @@ async function switchMode() {
   </div>
 </template>
 <style>
+.clipDialog {
+  position:fixed; inset:0; margin:auto; padding:0; border:0;
+  width:min(340px,calc(100vw - 32px)); max-height:calc(100dvh - 32px);
+  border-radius:18px; color:var(--ink); background:var(--card);
+  box-shadow:0 16px 56px #090b1933;
+}
+.clipDialog::backdrop { background:#090b1980 }
+.clipDialog > div {padding:12px}
+.clipDialog .row {padding:0 0 8px 12px;font-size:17px}
+.clipDialog button {display:flex;align-items:center;gap:12px;padding:10px;border-radius:10px}
+.clipDialog > div > button {width:100%;min-height:46px;font-size:15px}
+.clipDialog button:hover {background:var(--soft)}
+.clipDialog svg {width:19px;height:19px;color:var(--purple)}
+.clipDialog hr {margin:6px 10px;border:0;border-top:1px solid var(--border)}
+
 .noteEditor {
   min-width: 0;
   display: flex;
