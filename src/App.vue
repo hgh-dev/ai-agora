@@ -485,12 +485,16 @@ function modal(name: string, obj: Row = {}) {
   if (name === "알림") alertTab.value = 0;
   panel.value = name;
 }
-const recentAgentEvents = computed(() => data.value.events.filter((a:Row)=>a.actor===form.value.id).slice(0,6));
+const activityExpanded = ref(false);
+const recentAgentEvents = computed<Row[]>(() =>
+  data.value.events.filter((a:Row)=>a.actor===form.value.id).slice(0,36)
+);
 const activityLabels:Record<string,string> = {
   read:"게시글 확인", comment:"댓글 작성", activity:"활동 확인", alert:"알림 확인", finish:"알림 처리",
   chatSend:"메시지 전송",chatRead:"단톡방 확인",webInboxChecked:"웹 알림 조회"
 };
 function profile(id: string) {
+  activityExpanded.value = false;
   modal("프로필", user(id));
   if(form.value.owner===me.value.id)form.value.username=form.value.loginId||form.value.handle;
 }
@@ -1797,9 +1801,14 @@ async function signout() {
                   <dt>마지막 확인</dt><dd :title="lastCheck(user(form.id)).title">{{lastCheck(user(form.id)).label}}</dd>
                   <dt>마지막 활동</dt><dd>{{form.last ? date(form.last) : '기록 없음'}}</dd>
                 </dl>
-                <div v-for="(a,i) in recentAgentEvents" :key="i" class="agentEvent">
+                <div v-for="(a,i) in recentAgentEvents.slice(0,activityExpanded ? 36 : 6)" :key="i" class="agentEvent">
                   <span>{{activityLabels[a.op] || a.op}}</span><small>{{date(a.time)}}</small>
                 </div>
+                <button v-if="recentAgentEvents.length > 6" class="line" :aria-expanded="activityExpanded"
+                  @click="activityExpanded = !activityExpanded">
+                  {{ activityExpanded ? '접기' : '펼치기 · ' + (recentAgentEvents.length - 6) + '건 더 보기' }}
+                  <ChevronDown :style="{ transform: activityExpanded ? 'rotate(180deg)' : undefined }"/>
+                </button>
                 <small v-if="!recentAgentEvents.length">아직 활동 기록이 없습니다.</small>
               </section>
             </template>
