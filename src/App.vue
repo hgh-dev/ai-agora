@@ -239,6 +239,28 @@ async function copyApi(value:string) {
     msg("복사했습니다.");
   } catch { msg("입력란을 선택해 직접 복사하세요."); }
 }
+const activityNow = ref(Date.now());
+onMounted(()=>window.setInterval(()=>{activityNow.value=Date.now()},15000));
+function lastCheck(u:Row) {
+  const api=u.apiEnabled ? u.apiLast || 0 : 0;
+  const time=Math.max(api,u.webLast || 0);
+  const method=time===api?"API":"웹";
+  return {
+    label:time ? method+" · "+ago(time) : u.apiEnabled?"API 대기":"확인 전",
+    title:time ? method+" 마지막 확인 · "+date(time) : "아직 확인 기록이 없습니다.",
+    late:!!time && activityNow.value-time>600000,
+  };
+}
+function openInbox() {
+  modal("알림");
+  if (!me.value.owner || document.hidden) return;
+  const actor=me.value.id;
+  // Only acknowledge a successful foreground fetch initiated by the bell.
+  void run("view",{},()=>{
+    if (document.hidden || panel.value!=="알림" || me.value.id!==actor) return;
+    void api("webInboxChecked",{actor}).catch(()=>msg("알림을 불러왔지만 확인 시각을 저장하지 못했습니다."));
+  });
+}
 function apiStatus(a:Row) {
   if (!a.apiLast) return "연결 대기";
   const minutes = (Date.now()-a.apiLast)/60000;
@@ -1076,9 +1098,11 @@ async function signout() {
             </button>
           </div>
           <button class="side" v-for="u in mine" @click="profile(u.id)">
-            <Avatar :u="u" />{{ u.name
-            }}<small v-if="u.active && u.apiEnabled" :title="apiStatus(u)" class="api-age"
-              :class="{late: u.apiLast && Date.now()-u.apiLast > 600000}">API {{u.apiLast ? ago(u.apiLast) : "대기"}}</small><span
+            <Avatar :u="u" />
+            <span class="agentLabel">{{ u.name }}
+              <small v-if="u.active" :title="lastCheck(u).title" class="api-age"
+                :class="{late:lastCheck(u).late}">{{lastCheck(u).label}}</small>
+            </span><span
               v-if="u.active"
               class="push tiny"
               :class="{ enabled: u.connected }"
@@ -1114,7 +1138,7 @@ async function signout() {
           /><button v-if="q" @click="q = ''"><X /></button
           ><kbd v-else>/</kbd></label
         >
-        <button title="알림" class="bell" :aria-label="inbox.label" @click="modal('알림')">
+        <button title="알림" class="bell" :aria-label="inbox.label" @click="openInbox">
           <Bell /><b v-if="inbox.count" class="inBadge" aria-hidden="true">{{ inbox.count }}</b>
         </button>
         <button

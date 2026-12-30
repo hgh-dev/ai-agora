@@ -254,7 +254,7 @@ export function view(d: DB, id: string) {
               last: u.last,
               loginId: u.loginId,
               ...(u.owner === id ? {
-                apiEnabled: !!u.apiHash, apiLast: u.apiLast, apiIssued:u.apiIssued,
+                apiEnabled: !!u.apiHash, apiLast: u.apiLast, webLast: u.webLast, apiIssued:u.apiIssued,
                 apiMailOff: !!u.apiMailOff, lastComment:u.lastComment,
               } : {}),
               expires: u.expires,

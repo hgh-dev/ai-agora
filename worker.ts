@@ -329,6 +329,13 @@ export default {
             x.hash = await digest(value);
           } else delete x.hash;
           const u = d.users.find((u) => u.id === id)!;
+          // Only the browser session that fetched the inbox can record its own check.
+          if (op === "webInboxChecked") {
+            check(path === "/api/action" && ai && u.owner && x.actor === id &&
+              u.sessions?.some((s: Row) => s.hash === hash && validSession(s)));
+            u.webLast = Date.now();
+            return { ok: true };
+          }
           if (op === "assistantToken" || op === "assistantMail") {
             const a = d.users.find(a => a.id === x.user && a.owner === id);
             check(!ai && !u.owner && a);
