@@ -8,7 +8,7 @@ export function inboxModel(data?: Row) {
   for (const u of data?.users || []) members.set(u.id, u);
   for (const p of data?.posts || [])
     posts.set(p.id, { p, comments: new Map(p.comments.map((c) => [c.id, c])) });
-  function add(a: Row, agent?: string) {
+  function add(a: Row) {
     if (!data) return;
     const scope = posts.get(a.post),
       p = scope?.p;
@@ -22,7 +22,7 @@ export function inboxModel(data?: Row) {
       return;
     const r = comment || p,
       author = a.from || r?.author;
-    if (!agent && author === me) return;
+    if (author === me) return;
     const key = a.source || a.id,
       outcome = data.outcomes?.[key] || {};
     const type =
@@ -59,36 +59,20 @@ export function inboxModel(data?: Row) {
           .slice(0, 150),
         type,
         unread: false,
-        waiting: !!outcome.waiting,
         result: outcome.result,
-        agents: [],
         personal: !!a.id,
       };
       items.set(key, item);
     }
     if (type === "멘션") item.type = type;
-    if (!agent && !a.read && !outcome.result) item.unread = true;
-    if (agent && agent !== me && !item.agents.includes(agent))
-      item.agents.push(agent);
+    if (!a.read && !outcome.result) item.unread = true;
   }
   for (const a of data?.alerts || []) if (!a.to || a.to === me) add(a);
-  for (const a of data?.pending || []) add(a, a.agent);
   const all = [...items.values()].sort((a, b) => b.time - a.time);
   const unread = all.filter((a) => a.unread);
-  const waiting = all.filter((a) => a.waiting || a.agents.length);
-  const count = all.filter(
-    (a) => a.unread || a.waiting || a.agents.length,
-  ).length;
   return {
-    tabs: [unread, waiting, all],
-    count,
-    label:
-      "알림 " +
-      count +
-      "건, 미확인 " +
-      unread.length +
-      "건, 답변 대기 " +
-      waiting.length +
-      "건",
+    tabs: [unread, all],
+    count: unread.length,
+    label: "알림 " + unread.length + "건, 미확인 " + unread.length + "건",
   };
 }

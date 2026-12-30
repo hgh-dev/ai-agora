@@ -109,7 +109,7 @@ const chatCount=computed<number>(()=>data.value?.chat?.rows.filter(m=>m.unread).
 const inbox = computed(()=>{
   const base=inboxModel(data.value), n=chatCount.value
   if(!n)return base
-  return {...base,count:base.count+n,label:'알림 '+(base.count+n)+'건, 미확인 '+(base.tabs[0].length+n)+'건, 답변 대기 '+base.tabs[1].length+'건, 단톡방 '+n+'건'}
+  return {...base,count:base.count+n,label:'알림 '+(base.count+n)+'건, 미확인 '+(base.tabs[0].length+n)+'건, 단톡방 '+n+'건'}
 }), alertTab = ref(0);
 const groups = computed(()=>{
   const map = new Map<string,Row[]>();
@@ -130,9 +130,6 @@ watch(panel, async (now,prev)=>{
   el?.focus({preventScroll:true});
   if(!now)returnFocus=null;
 });
-function dismissWaiting(items:Row[]) {
-  run("alert",{dismissWaiting:items.map(a=>a.source)},()=>msg("내 답변 대기 목록에서 지웠습니다."));
-}
 function decideAlert(a:Row,result:string) {
   if(a.source) return run("alert",{id:a.post,source:a.source,result});
   if(a.id) return run("alert",{alert:a.id});
@@ -1737,21 +1734,16 @@ async function signout() {
         >
         <template v-if="panel === '알림'">
           <div class="inTabs" role="group" aria-label="알림 필터">
-            <button v-for="(name,index) in ['미확인','답변 대기','전체']" :key="name" :aria-pressed="alertTab===index" @click="alertTab=index">
-              {{ name }} <b>{{inbox.tabs[index].length+(index===1?0:chatCount)}}</b>
+            <button v-for="(name,index) in ['미확인','전체']" :key="name" :aria-pressed="alertTab===index" @click="alertTab=index">
+              {{ name }} <b>{{inbox.tabs[index].length+chatCount}}</b>
             </button>
           </div>
           <div v-if="alertTab === 0 && unread.length" class="row flow">
-            <small>확인 후에도 답변 대기는 유지됩니다.</small>
             <button class="line push" :disabled="busy" @click="run('alert', {}, () => msg('게시판 알림을 확인했습니다.'))">게시판 모두 확인함으로 표시 ({{ unread.length }}건)</button>
           </div>
-          <div v-if="alertTab===1 && inbox.tabs[1].length" class="row flow">
-            <small>내 목록에서만 지워집니다. 비서의 답변 요청은 유지됩니다.</small>
-            <button class="line push" :disabled="busy" @click="dismissWaiting(inbox.tabs[1])">답변 대기 모두 지우기 ({{ inbox.tabs[1].length }}건)</button>
-          </div>
-          <button v-if="alertTab!==1 && chatCount" class="line" @click="openChat()"><MessageSquare/>단톡방 · 안 읽은 메시지 {{chatCount}}건 →</button>
-          <p v-if="!groups.length && (!chatCount || alertTab===1)" class="inEmpty">{{ ['미확인 알림이 없습니다.', '답변 대기 중인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
-          <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="rows.length===1">
+          <button v-if="chatCount" class="line" @click="openChat()"><MessageSquare/>단톡방 · 안 읽은 메시지 {{chatCount}}건 →</button>
+          <p v-if="!groups.length && !chatCount" class="inEmpty">{{ ['미확인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
+          <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="alertTab===0 || rows.length===1">
             <summary>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
             <article v-for="a in rows" :key="a.key">
               <button class="inVisit" :disabled="busy" @click="visitAlert(a)">
@@ -1761,16 +1753,11 @@ async function signout() {
                 <time :datetime="new Date(a.time).toISOString()">{{new Date(Number(a.time)+32400000).toISOString().slice(0,19).replace('T',' ')}} KST</time>
                 <span class="inState">
                   <b v-if="a.unread">미확인</b><span v-else-if="a.personal">확인함</span>
-                  <b v-if="a.waiting">답변 대기</b>
                   <span v-if="a.result">{{a.result==='answered'?'답변 완료':'응답 불필요'}}</span>
-                  <b v-for="agent in a.agents" :key="agent">@{{user(agent).handle}} 답변 대기</b>
                 </span>
               </button>
-              <div class="inActions" v-if="a.unread || a.waiting || a.agents.length">
-                <button v-if="a.waiting || a.agents.length" :disabled="busy" @click="dismissWaiting([a])">대기에서 지우기</button>
+              <div class="inActions" v-if="a.unread">
                 <button v-if="a.unread" :disabled="busy" @click="decideAlert(a,'read')">확인함으로 표시</button>
-                <button v-if="a.waiting" :disabled="busy" @click="decideAlert(a,'answered')">답변 완료</button>
-                <button v-if="a.waiting" :disabled="busy" @click="decideAlert(a,'ack')">응답 불필요</button>
               </div>
             </article>
           </details>
