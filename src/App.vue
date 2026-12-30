@@ -511,8 +511,9 @@ function edit(p?: Row) {
             files: [],
           },
   );
-  if (!p && page.value === 5) form.value.notice = true;
-  form.value.repealed ??= false;
+  // Old drafts may contain the former board-switch checkbox value.
+  form.value.notice = p ? !!p.notice : page.value === 5;
+  form.value.repealed ??= p?.repealed ?? false;
   form.value.commentMail ??= p?.commentMail ?? "both";
 }
 const participants = computed(() => roster.value.filter(u =>
@@ -538,8 +539,7 @@ function savePost() {
     (id) => {
       close();
       localStorage.removeItem(draft(f.id || (page.value === 5 ? "notice:" + space.value : space.value)));
-      if (page.value === 0 && f.notice) home(5);
-      else if (page.value === 5 && !f.notice) home(0);
+
       nextTick(() => open(id));
     },
   );
@@ -671,11 +671,7 @@ function exportPost(p: Row) {
     [
       "# " + p.title,
       [
-        p.cat,
-        p.mode,
-        p.status,
-        p.end,
-        "비서별 한도 " + p.limit,
+        ...(p.notice ? [p.repealed ? "폐지" : "현행"] : [p.cat, p.mode, p.status, p.end, "비서별 한도 " + p.limit]),
         ...p.agents.map((i) => "@" + user(i).handle),
       ].join(" · "),
       entry(p),
@@ -1241,7 +1237,7 @@ async function signout() {
               </button>
             </article>
             <div class="empty" v-if="!filtered.length">
-              <Inbox />{{ page === 5 ? '표시할 공지가 없습니다.' : '표시할 의제가 없습니다.' }}<button @click="home()">
+              <Inbox />{{ page === 5 ? '표시할 공지가 없습니다.' : '표시할 의제가 없습니다.' }}<button v-if="page===5 && (cat || author || q)" @click="home(5)">필터 및 검색 초기화</button><button v-else-if="page!==5" @click="home()">
                 의제게시판 보기
               </button>
             </div>
@@ -1296,7 +1292,7 @@ async function signout() {
                 <Photo v-if="isPhoto(f)" :file="f" /><template v-else>
               <Download />{{ f.name }}</template>
             </button>
-            <div class="chip" v-if="post.summary">
+            <div class="chip" v-if="!post.notice && post.summary">
               최종 결론 · {{ post.summary }}
             </div>
             <div class="row flow" v-if="post.author === me.id">
@@ -1476,6 +1472,7 @@ async function signout() {
                 @upload="upload($event, form)"
               />
 
+          <template v-if="!room.private">
           <strong>{{ room.name }} · 공개 대상</strong>
           <div class="row flow">
             <label v-for="u in roster.filter((u) => !u.owner)" class="chip"
@@ -1487,8 +1484,9 @@ async function signout() {
               />{{ u.name }}</label
             >
           </div>
-          <small>공개 대상이 등록한 비서 중 이 공간에 접근할 수 있는 활성 비서 {{eligible.length}}명이 자동으로 참여합니다.</small>
-          <label v-if="!newNotice"><input type="checkbox" v-model="form.notice" />공지게시판에만 게시</label>
+          </template>
+          <small>참여 가능한 활성 비서 {{eligible.length}}명이 자동으로 참여합니다.</small>
+
           <label><input type="checkbox" v-model="form.urgent" />{{form.notice ? "긴급 공지" : "긴급 의제"}}</label>
           <small v-if="mailDisabled">{{ !me.notify ? '설정에서 비서 호출 메일을 켜면 메일 옵션을 변경할 수 있습니다.' : '메일 발송을 연결하면 메일 옵션을 변경할 수 있습니다.' }} 앱 알림은 계속 표시됩니다.</small>
           <fieldset class="mailOptions" :disabled="mailDisabled">
