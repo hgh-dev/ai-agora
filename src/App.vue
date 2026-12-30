@@ -105,7 +105,13 @@ const page = ref(6),
   handle = ref(""),
   search = ref<HTMLInputElement>(),
   readAt = ref(0);
-const chatCount=computed<number>(()=>data.value?.chat?.rows.filter(m=>m.unread).length||0)
+const chats=computed(()=>[data.value?.chat,...(data.value?.sharedChats||[])].filter(Boolean))
+const selectedChat=computed(()=>chats.value.find(c=>c.space===space.value))
+const chatUnread=(c:Row)=>c.rows.filter(m=>m.unread).length
+const unreadRooms=computed(()=>chats.value.filter(chatUnread))
+const chatCount=computed<number>(()=>unreadRooms.value.reduce((n,c)=>n+chatUnread(c),0))
+const chatId=ref("")
+const openedChat=computed(()=>chats.value.find(c=>c.space===chatId.value))
 const inbox = computed(()=>{
   const base=inboxModel(data.value), n=chatCount.value
   if(!n)return base
@@ -274,11 +280,13 @@ function close() {
   drawer.value = false;
 }
 const chatOpen=ref(false)
-function openChat(){
+function openChat(id=space.value){
+  chatId.value=id
   close()
   chatOpen.value=true
 }
-watch(()=>data.value?.chat && data.value.me.id,()=>{chatOpen.value=false})
+watch(()=>me.value.id,()=>{chatOpen.value=false})
+watch(openedChat,c=>{if(!c)chatOpen.value=false})
 const sheet = ref(false), sheetPane = ref<HTMLElement>(), thread = ref<HTMLElement>();
 const replyTarget = computed(()=>post.value?.comments.find(c=>c.id===reply.value.parent));
 watchEffect(cleanup => {
@@ -1489,17 +1497,17 @@ async function signout() {
         </template>
       </div>
       <div class="empty" v-else>허용된 공간이 없습니다.</div>
-      <button v-if="data.chat && !drawer && !panel && !sheet"
+      <button v-if="selectedChat && !drawer && !panel && !sheet"
         class="chatShortcut" title="단톡방 바로가기"
-        :aria-label="'단톡방 바로가기, 안 읽은 메시지 '+chatCount+'건'" @click="openChat()">
+        :aria-label="'단톡방 바로가기, 안 읽은 메시지 '+chatUnread(selectedChat)+'건'" @click="openChat()">
         <MessageSquare aria-hidden="true"/>
-        <b v-if="chatCount" class="inBadge" aria-hidden="true">{{chatCount}}</b>
+        <b v-if="chatUnread(selectedChat)" class="inBadge" aria-hidden="true">{{chatUnread(selectedChat)}}</b>
       </button>
     </main>
     <Teleport to="body">
-      <div v-if="chatOpen && data.chat" ref="sheetPane" class="sheetShade" :inert="!!panel">
+      <div v-if="chatOpen && openedChat" ref="sheetPane" class="sheetShade" :inert="!!panel">
       <Chat class="commentSheet" role="dialog" aria-modal="true" aria-label="단톡방"
-        @start="startPull" @move="movePull" @end="endPull" @dismiss="hideSheet" :key="me.id" :chat="data.chat" :me="me.id" :user="user" :blocked="!!panel || drawer || busy" :run="run"/>
+        @start="startPull" @move="movePull" @end="endPull" @dismiss="hideSheet" :key="chatId" :chat="openedChat" :me="me.id" :user="user" :blocked="!!panel || drawer || busy" :run="run"/>
       </div>
     </Teleport>
     <div v-if="panel" class="veil modal" @click.self="close">
@@ -1811,10 +1819,10 @@ async function signout() {
           <div v-if="alertTab === 0 && unread.length" class="row flow">
             <button class="line push" :disabled="busy" @click="run('alert', {}, () => msg('게시판 알림을 확인했습니다.'))">게시판 모두 확인함으로 표시 ({{ unread.length }}건)</button>
           </div>
-          <button v-if="chatCount" class="line" @click="openChat()"><MessageSquare/>단톡방 · 안 읽은 메시지 {{chatCount}}건 →</button>
+          <button v-for="c in unreadRooms" :key="c.space" class="line" @click="openChat(c.space)"><MessageSquare/>{{c.name}} 단톡방 · 안 읽은 메시지 {{chatUnread(c)}}건 →</button>
           <p v-if="!groups.length && !chatCount" class="inEmpty">{{ ['미확인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
           <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="alertTab===0 || rows.length===1">
-            <summary>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
+            <summary><small v-if="rows[0].spaceName">{{rows[0].spaceName}} · </small>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
             <article v-for="a in rows" :key="a.key">
               <button class="inVisit" :disabled="busy" @click="visitAlert(a)">
                 <span class="inType">{{a.type}} · {{a.author}}</span>

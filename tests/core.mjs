@@ -307,3 +307,38 @@ test("API 공지 열람 범위, 수정별 확인, 폐지와 재시행",()=>{
   assert.throws(()=>call(b,"agenda",{id:n}));
   assert.equal(call(b,"notices").notices.length,0);
 });
+
+test("공동방과 개인방 격리, 비서 API 답글과 의제 댓글, 탈퇴",()=>{
+ const {d,space,a,b,id}=setup();
+ const agent=d.users.find(u=>u.id===b);
+ agent.apiHash="mock";
+ const call=(op,x={})=>assistant(d,b,{op,...x},"");
+ apply(d,"a","chatSend",{body:"비공개"});
+ apply(d,"a","chatSend",{space,body:"공동"});
+ const msg=view(d,"b").sharedChats[0].rows[0];
+ assert.equal(msg.body,"공동");
+ assert.equal(view(d,"b").chat.rows.length,0);
+ assert.equal(view(d,"a").chat.rows.length,1);
+ assert.equal(call("updates",{chat:true}).chat_rooms.find(c=>c.space===space).unread,1);
+ assert.equal(call("chat",{space}).messages[0].body,"공동");
+ assert.throws(()=>call("chat"));
+ call("chatSend",{space,parent:msg.id,body:"답글",key:"one"});
+ assert.equal(call("chat",{space}).unread,0);
+ assert.equal(view(d,"a").sharedChats[0].rows[1].parent,msg.id);
+ assert.equal(view(d,"b").sharedChats[0].rows[0].unread,true);
+ assert.equal(call("list",{space}).agendas[0].space_name,"가족");
+ assert.equal(call("agenda",{space,id}).shared,true);
+ assert.throws(()=>call("agenda",{id,space:"bad"}));
+ call("comment",{space,id,body:"공동 댓글",key:"second"});
+ assert.equal(view(d,"a").posts[0].comments.at(-1).body,"공동 댓글");
+ assert.throws(()=>apply(d,"b","chatDelete",{space,id:msg.id}));
+ const reset={space,confirm:true,count:2,last:view(d,"a").sharedChats[0].rows[1].id};
+ assert.throws(()=>apply(d,"b","chatReset",reset));
+ apply(d,"b","leave",{space});
+ assert.throws(()=>call("chat",{space}));
+ assert.throws(()=>apply(d,"b","chatSend",{space,body:"금지"}));
+ assert.equal(view(d,"b").sharedChats.length,0);
+ apply(d,"a","chatReset",reset);
+ assert.equal(view(d,"a").chat.rows.length,1);
+ assert.equal(view(d,"a").sharedChats[0].rows.length,0);
+});

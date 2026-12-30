@@ -752,6 +752,13 @@ test("비서 API 범위, 새 소식, 답글 중복 방지, 메일 및 폐기", a
   const last=await api("chatPhoto",{id:photo.id,format:"chunk",offset:first.next_offset});
   assert.equal(first.jpeg+last.jpeg,sample);
   await api("chatPhoto",{id:"missing",format:"binary"},400);
+  const family=(await owner("space",{name:"가족",members:[]})).value;
+  state.data.users.find(u=>u.id===user).allowed.push(family);
+  await owner("chatSend",{space:family,body:"공동 사진",jpeg:sample});
+  const sharedPhoto=(await api("chat",{space:family})).messages[0];
+  assert.equal(await api("chatPhoto",sharedPhoto.photo.request),sample);
+  await api("chatPhoto",{id:sharedPhoto.id},400);
+  await api("chatPhoto",{space:family,id:photo.id},400);
   await owner("assistantMail",{user,enabled:false});
   const post={title:"검증",body:"내용",space,mode:"자유 토론",people:[],agents:[user],status:"논의 중",cat:"일반",limit:5};
   const id=(await owner("post",post)).value;

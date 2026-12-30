@@ -7,12 +7,16 @@ import Avatar from "./Avatar.vue";
 import type { Row } from "./core";
 defineEmits(["start","move","end","dismiss"]);
 const p = defineProps<{
-  chat: { canReset?: boolean; members: string[]; rows: Row[] };
+  chat: { space:string; name:string; shared:boolean; canReset?: boolean; members: string[]; rows: Row[] };
   me: string;
   user: (id: string) => Row;
   blocked: boolean;
   run: Function;
 }>();
+const roomId=p.chat.space;
+function runChat(op:string,x:Row,done?:Function){
+  return p.run(op,{...x,space:roomId},done);
+}
 const log = ref<HTMLElement>(),
   input = ref<HTMLTextAreaElement>(),
   draft = ref(""),
@@ -120,7 +124,7 @@ function confirmReset() {
 }
 function resetRoom() {
   if (!p.blocked)
-    p.run("chatReset", { ...snapshot.value, confirm: true }, () => {
+    runChat("chatReset", { ...snapshot.value, confirm: true }, () => {
       removal.value?.close();
       bottom();
     });
@@ -154,7 +158,7 @@ function move(e: PointerEvent) {
 }
 function removeMessage() {
   if (!selected.value || p.blocked) return;
-  p.run("chatDelete", { id: selected.value.id }, () => removal.value?.close());
+  runChat("chatDelete", { id: selected.value.id }, () => removal.value?.close());
 }
 watch(byId, (map) => {
   if (target.value && !map.has(target.value.id)) target.value = undefined;
@@ -212,7 +216,7 @@ async function send() {
     return;
   sending.value = true;
   try {
-    await p.run(
+    await runChat(
       "chatSend",
       { jpeg: jpeg.value, body: draft.value, parent: target.value?.id },
       () => {
@@ -248,7 +252,7 @@ function read() {
       );
     })
     .map((n) => n.dataset.unread);
-  if (ids.length) p.run("chatRead", { ids });
+  if (ids.length) runChat("chatRead", { ids });
 }
 let timer: number;
 function resumeChat(){
@@ -280,7 +284,7 @@ watch(
   <section class="talk">
     <div class="people sheetTitle" @pointerdown="$emit('start',$event)" @pointermove="$emit('move',$event)"
       @pointerup="$emit('end',$event)" @pointercancel="$emit('end',$event)" @lostpointercapture="$emit('end',$event)">
-      <strong>단톡방</strong> 참여자 {{ chat.members.length }}명
+      <strong :title="chat.name">{{chat.shared?chat.name+" 단톡방":"개인 단톡방"}}</strong> 참여자 {{ chat.members.length }}명
       <div class="faces">
         <Avatar v-for="id in chat.members" :key="id" :u="user(id)" />
       </div>
@@ -297,7 +301,7 @@ watch(
       @scroll="scroll"
     >
       <div v-if="!chat.rows.length" class="hello">
-        <MessagesSquare /><strong>오늘은 무슨 얘기 할까요?</strong>비서들에게 첫
+        <MessagesSquare /><strong>오늘은 무슨 얘기 할까요?</strong>참여자들에게 첫
         메시지를 보내 보세요.
       </div>
       <template v-for="(m, i) in visibleRows" :key="m.id">
@@ -345,7 +349,7 @@ watch(
                 >{{ byId.get(m.parent)!.body || "사진" }}</button
               ><ChatPhoto
                 v-if="m.photoUntil"
-                :id="m.id"
+                :id="m.id" :space="roomId"
                 :until="m.photoUntil"
                 @loaded="!away && bottom()"
               /><template v-for="(part,k) in linkParts(m.body)" :key="k"><a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer" draggable="false">{{ part.text }}</a><template v-else>{{ part.text }}</template></template>
@@ -460,7 +464,7 @@ watch(
         </button>
       </div>
       <template v-else-if="mode === 'reset'">
-        <strong>단톡방을 초기화할까요?</strong>
+        <strong>{{chat.name}} 단톡방을 초기화할까요?</strong>
         <p>
           모든 참여자의 메시지 {{ snapshot.count }}개와 첨부 사진을 서버에서
           삭제합니다. 복구할 수 없습니다.
@@ -558,7 +562,7 @@ form,
   align-items: center;
   gap: 7px;
 }
-.people strong {font-size:18px;margin-right:6px}
+.people strong {max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;margin-right:6px}
 .people {
   padding: 16px 16px 9px;
   border-bottom: 1px solid #11223314;

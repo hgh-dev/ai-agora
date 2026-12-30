@@ -38,6 +38,7 @@ export function inboxModel(data?: Row) {
       item = {
         key,
         post: a.post,
+        spaceName: data.spaces.find(s=>s.id===p?.space)?.name,
         space: a.space,
         source: a.source,
         id: a.id,

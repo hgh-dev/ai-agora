@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted } from "vue";
 import { api } from "./api";
 const emit = defineEmits(["loaded"]);
-const p = defineProps<{ id: string; until: number }>();
+const p = defineProps<{ id: string; space:string; until: number }>();
 const src = ref(""),
   expired = ref(p.until <= Date.now()),
   failed = ref(false),
@@ -13,7 +13,7 @@ async function load() {
   if (expired.value) return;
   failed.value = false;
   try {
-    const { jpeg } = await api("chatPhoto", { id: p.id });
+    const { jpeg } = await api("chatPhoto", { id: p.id, space:p.space });
     if (!expired.value && jpeg) src.value = "data:image/jpeg;base64," + jpeg;
     else failed.value = true;
   } catch {

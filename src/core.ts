@@ -199,24 +199,31 @@ function responses(p: Row, account: Row) {
   }
   return rows;
 }
-export function personalChat(d: DB, me: Row) {
-  const owner = d.users.find(u => u.id === (me.owner || me.id))!;
-  const room = d.spaces.find(s => s.private && s.owner === owner.id);
-  const members = d.users.filter(u => u.active && (u === owner ||
-    (u.owner === owner.id && room && u.allowed.includes(room.id)))).map(u => u.id);
-  const messages: Row[] = owner.chat || [];
-  return {owner,members,messages};
+// Keep messages in the space owner's chat array so the existing photo cleanup
+// trigger covers both room types. Untagged history belongs only to private chat.
+export function chatRoom(d:DB,me:Row,space?:string) {
+  const {spaces,roster}=scope(d,me.id);
+  const room=spaces.find(s=>space===undefined?s.private:s.id===space);
+  check(room,"접근할 수 없는 단톡방입니다.");
+  const owner=d.users.find(u=>u.id===room.owner)!;
+  const members=roster(room).map(u=>u.id);
+  check(members.includes(me.id));
+  const tag=room.private?undefined:room.id;
+  const messages:Row[]=(owner.chat||[]).filter(m=>m.space===tag);
+  return {owner,members,messages,tag,room};
 }
 export function view(d: DB, id: string) {
   const { me, spaces, roster, posts, alerts } = scope(d, id);
-  const {members,messages} = personalChat(d,me);
-  const chat = members.includes(id) ? {
-    canReset:!me.owner, members, rows: messages.filter(m=>m.to.includes(id)).map(m=>({
+  const chats=spaces.map(room=>{
+    const {members,messages}=chatRoom(d,me,room.id);
+    const rows=messages.filter(m=>m.to.includes(id)).map(m=>({
       photoUntil:m.photoUntil, id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
       unread:!m.read.includes(id),
       remaining:m.to.filter(i=>members.includes(i) && !m.read.includes(i)).length
-    }))
-  } : null;
+    }));
+    return {space:room.id,name:room.name,shared:!room.private,canReset:room.owner===id,members,rows};
+  });
+  const chat=chats.find(c=>!c.shared) || null;
   const visible = new Set(
     spaces
       .flatMap((s) => roster(s).map((u) => u.id))
@@ -297,7 +304,7 @@ export function view(d: DB, id: string) {
   }
   return {
     outcomes,
-    chat,
+    chat, sharedChats:chats.filter(c=>c.shared),
     pending: pending.sort((a, b) => b.time - a.time),
     me: {
       id,
@@ -342,18 +349,19 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
   const p = posts.find((p) => p.id === x.id),
     s = spaces.find((s) => s.id === (p?.space || x.space));
   if(op==="chatReset"){
-    check(!me.owner && x.confirm===true);
-    check(x.last===me.chat?.at(-1)?.id && x.count===me.chat?.length,"대화가 변경되었습니다. 다시 확인하세요.");
-    me.chat=[];
+    const {owner,messages,tag}=chatRoom(d,me,x.space);
+    check(owner.id===id && x.confirm===true);
+    check(x.last===messages.at(-1)?.id && x.count===messages.length,"대화가 변경되었습니다. 다시 확인하세요.");
+    owner.chat=(owner.chat||[]).filter(m=>m.space!==tag);
     return;
   }
   if (op === "chatSend" || op === "chatRead" || op === "chatDelete") {
-    const {owner,members,messages}=personalChat(d,me);
+    const {owner,members,messages,tag}=chatRoom(d,me,x.space);
     check(members.includes(id));
     if(op==="chatDelete"){
       const index=messages.findIndex(m=>m.id===x.id && m.author===id);
       check(index>=0,"본인이 보낸 메시지만 삭제할 수 있습니다.");
-      messages.splice(index,1);
+      owner.chat=owner.chat.filter(m=>m.id!==x.id);
       for(const m of messages)if(m.parent===x.id)m.parent=null;
       return;
     }
@@ -365,8 +373,8 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       return;
     }
     check(!x.parent || messages.some(m=>m.id===x.parent && m.to.includes(id)));
-    messages.push({id:uid(),author:id,time:now,body:str(x.body,2000,!!x.jpeg),parent:x.parent||null,to:members,read:[id]});
-    owner.chat=messages;
+    (owner.chat??=[]).push({space:tag,id:uid(),author:id,time:now,body:str(x.body,2000,!!x.jpeg),parent:x.parent||null,to:members,read:[id]});
+
     return;
   }
   if (op === "category") check(!x.id);
