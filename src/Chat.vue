@@ -5,6 +5,7 @@ import ChatPhoto from "./ChatPhoto.vue";
 import { Copy, Trash2, EllipsisVertical, ImagePlus } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 import type { Row } from "./core";
+defineEmits(["start","move","end","dismiss"]);
 const p = defineProps<{
   chat: { canReset?: boolean; members: string[]; rows: Row[] };
   me: string;
@@ -277,14 +278,16 @@ watch(
 </script>
 <template>
   <section class="talk">
-    <div class="people">
-      <MessagesSquare /> 참여자 {{ chat.members.length }}명
+    <div class="people sheetTitle" @pointerdown="$emit('start',$event)" @pointermove="$emit('move',$event)"
+      @pointerup="$emit('end',$event)" @pointercancel="$emit('end',$event)" @lostpointercapture="$emit('end',$event)">
+      <strong>단톡방</strong> 참여자 {{ chat.members.length }}명
       <div class="faces">
         <Avatar v-for="id in chat.members" :key="id" :u="user(id)" />
       </div>
       <button v-if="chat.canReset" aria-label="단톡방 메뉴" @click="options">
         <EllipsisVertical />
       </button>
+      <button aria-label="단톡방 닫기" @click="$emit('dismiss')"><X/></button>
     </div>
     <div
       class="log"
@@ -539,7 +542,7 @@ watch(
 }
 
 .talk {
-  height: calc(100dvh - 72px);
+  height: 100%;
   background: #e6ddfa;
   color: #182635;
   display: flex;
@@ -555,8 +558,9 @@ form,
   align-items: center;
   gap: 7px;
 }
+.people strong {font-size:18px;margin-right:6px}
 .people {
-  padding: 12px 16px;
+  padding: 16px 16px 9px;
   border-bottom: 1px solid #11223314;
   font-weight: 600;
   font-size: 14px;
@@ -718,8 +722,6 @@ form button,
   font-size: 18px;
 }
 @media (max-width: 730px) {
-  .talk {
-    height: calc(100dvh - 60px);
-  }
+  .people {white-space:nowrap;gap:4px}
 }
 </style>

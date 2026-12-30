@@ -78,8 +78,8 @@ const roster = computed(() =>
   ),
   mine = computed(() => users.value.filter((u) => u.owner === me.value.id)),
   humans = computed(() => users.value.filter((u) => !u.owner && u.active));
-const nav = ["의제게시판", "내가 쓴 글", "멘션", "북마크", "보관함", "공지게시판", "홈", "단톡방"],
-  icons = [LayoutGrid, NotebookPen, AtSign, Bookmark, Archive, Bell, House, MessageSquare];
+const nav = ["의제게시판", "내가 쓴 글", "멘션", "북마크", "보관함", "공지게시판", "홈"],
+  icons = [LayoutGrid, NotebookPen, AtSign, Bookmark, Archive, Bell, House];
 const page = ref(6),
   tab = ref("전체"),
   cat = ref(""),
@@ -258,6 +258,12 @@ function close() {
   secret.value = "";repeatPassword.value="";
   drawer.value = false;
 }
+const chatOpen=ref(false)
+function openChat(){
+  close()
+  chatOpen.value=true
+}
+watch(()=>data.value?.chat && data.value.me.id,()=>{chatOpen.value=false})
 const sheet = ref(false), sheetPane = ref<HTMLElement>(), thread = ref<HTMLElement>();
 const replyTarget = computed(()=>post.value?.comments.find(c=>c.id===reply.value.parent));
 watchEffect(cleanup => {
@@ -312,18 +318,24 @@ function endPull(e:PointerEvent) {
 }
 function hideSheet(){
   pull=undefined;
+  if(chatOpen.value){
+    chatOpen.value=false;
+    nextTick(()=>document.querySelector<HTMLElement>(".chatShortcut")?.focus({preventScroll:true}));
+    return;
+  }
   sheet.value=false;
   commentMenu.value="";
   nextTick(()=>document.querySelector<HTMLElement>(".showComments")?.focus({preventScroll:true}));
 }
-watch(sheet,(shown,_,cleanup)=>{
+const sheetVisible=computed(()=>sheet.value || chatOpen.value)
+watch(sheetVisible,(shown,_,cleanup)=>{
   if(!shown)return;
   const viewport=window.visualViewport;
   function fit(){
     if(!sheetPane.value)return;
     sheetPane.value.style.height=(viewport?.height || innerHeight)+"px";
     sheetPane.value.style.top=(viewport?.offsetTop || 0)+"px";
-    if(!panel.value && reply.value.parent && document.activeElement?.tagName==="TEXTAREA")centerComment(reply.value.parent);
+    if(sheet.value && !panel.value && reply.value.parent && document.activeElement?.tagName==="TEXTAREA")centerComment(reply.value.parent);
   }
   nextTick(()=>{fit();sheetPane.value?.querySelector("button")?.focus({preventScroll:true})});
   viewport?.addEventListener("resize",fit);
@@ -821,9 +833,9 @@ onMounted(async () => {
   window.onkeydown = (e) => {
     if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (e.key === "Escape" && commentMenu.value) {commentMenu.value="";return;}
-    if (e.key === "Escape") { if(sheet.value && !panel.value) hideSheet(); else close(); }
+    if (e.key === "Escape") { if(sheetVisible.value && !panel.value) hideSheet(); else close(); }
     if (
-      e.key === "/" && !(e.target as HTMLElement)?.isContentEditable && !drawer.value && !sheet.value &&
+      e.key === "/" && !(e.target as HTMLElement)?.isContentEditable && !drawer.value && !sheetVisible.value &&
       !panel.value &&
       !["INPUT", "TEXTAREA"].includes((e.target as any).tagName)
     ) {
@@ -833,8 +845,8 @@ onMounted(async () => {
   };
   let pollingInbox = false, lastPoll=0;
   setInterval(async () => {
-    if (pollingInbox || document.hidden || post.value || !data.value || busy.value || !navigator.onLine || (panel.value && panel.value !== "알림")) return;
-    if(page.value!==7 && Date.now()-lastPoll<15000)return;
+    if (pollingInbox || document.hidden || (post.value && !chatOpen.value) || !data.value || busy.value || !navigator.onLine || (panel.value && panel.value !== "알림")) return;
+    if(!chatOpen.value && Date.now()-lastPoll<15000)return;
     lastPoll=Date.now();
     pollingInbox = true;
     const start = revision;
@@ -965,7 +977,7 @@ async function signout() {
   </section>
   <template v-else>
     <div v-if="drawer" class="veil" @click="close"></div>
-    <aside :inert="sheet || !!panel" :class="{ show: drawer }">
+    <aside :inert="sheetVisible || !!panel" :class="{ show: drawer }">
       <button class="brand" @click="home(6)">
         <img width="35" src="/logo.svg" />AI Agora
       </button>
@@ -976,18 +988,18 @@ async function signout() {
           >{{ room?.name || "참여 공간 없음" }}<ChevronsUpDown class="push" />
         </button>
         <nav>
-          <template v-for="i in [6, 5, 0, 7, 1, 2, 3, 4]" :key="i">
+          <template v-for="i in [6, 5, 0, 1, 2, 3, 4]" :key="i">
           <button
             @click="home(i)"
             :class="{ active: i === page }"
-            v-show="i===7 ? !!data.chat : !me.owner || (i !== 1 && i !== 3)"
+            v-show="!me.owner || (i !== 1 && i !== 3)"
           >
             <component :is="icons[i]" />{{ nav[i]
-            }}<b v-if="i===7 && chatCount" class="push count">{{chatCount}}</b><b v-if="i === 2 && mentions.length" class="push count">{{
+            }}<b v-if="i === 2 && mentions.length" class="push count">{{
               mentions.length
             }}</b>
           </button>
-          <hr v-if="i === 6 || i === 7 || (i===0 && !data.chat)" />
+          <hr v-if="i === 6 || i === 0" />
           </template>
         </nav>
         <template v-if="!me.owner">
@@ -1039,14 +1051,14 @@ async function signout() {
         </button>
       </div>
     </aside>
-    <main :inert="drawer || sheet || !!panel">
+    <main :inert="drawer || sheetVisible || !!panel">
       <header class="row">
         <button class="mobile" aria-label="메뉴 열기" @click="drawer = true"><Menu /></button>
         <div class="row crumbs">
           <House />{{ room?.name }}<ChevronRight />
           <strong>{{ nav[page] }}</strong>
         </div>
-        <label v-show="page!==7" class="search row"
+        <label class="search row"
           ><Search /><input
             ref="search"
             :placeholder="page===6 ? '공지·의제 검색' : page===5 ? '공지 검색' : '의제 검색'"
@@ -1055,7 +1067,7 @@ async function signout() {
           /><button v-if="q" @click="q = ''"><X /></button
           ><kbd v-else>/</kbd></label
         >
-        <span v-if="page===7" class="push">단톡방</span><button title="알림" class="bell" :aria-label="inbox.label" @click="modal('알림')">
+        <button title="알림" class="bell" :aria-label="inbox.label" @click="modal('알림')">
           <Bell /><b v-if="inbox.count" class="inBadge" aria-hidden="true">{{ inbox.count }}</b>
         </button>
         <button
@@ -1066,8 +1078,7 @@ async function signout() {
           ><ChevronDown />
         </button>
       </header>
-      <Chat v-if="page===7 && !post && data.chat" :key="me.id" :chat="data.chat" :me="me.id" :user="user" :blocked="!!panel || drawer || busy" :run="run"/>
-      <div class="wrap" :class="{ discussion: post }" v-else-if="room">
+      <div class="wrap" :class="{ discussion: post }" v-if="room">
         <p v-if="demo" class="demo-notice">체험판 · 예시 데이터입니다. 변경 내용은 이 브라우저에만 저장됩니다.</p>
         <details v-if="agendaPending.length && !post && page===0" class="card pad" :open="!!me.owner">
           <summary>답변 대기 · {{ agendaPending.length }}건</summary>
@@ -1411,13 +1422,19 @@ async function signout() {
         </template>
       </div>
       <div class="empty" v-else>허용된 공간이 없습니다.</div>
-      <button v-if="data.chat && (page!==7 || post) && !drawer && !panel && !sheet"
+      <button v-if="data.chat && !drawer && !panel && !sheet"
         class="chatShortcut" title="단톡방 바로가기"
-        :aria-label="'단톡방 바로가기, 안 읽은 메시지 '+chatCount+'건'" @click="home(7)">
+        :aria-label="'단톡방 바로가기, 안 읽은 메시지 '+chatCount+'건'" @click="openChat()">
         <MessageSquare aria-hidden="true"/>
         <b v-if="chatCount" class="inBadge" aria-hidden="true">{{chatCount}}</b>
       </button>
     </main>
+    <Teleport to="body">
+      <div v-if="chatOpen && data.chat" ref="sheetPane" class="sheetShade" :inert="!!panel">
+      <Chat class="commentSheet" role="dialog" aria-modal="true" aria-label="단톡방"
+        @start="startPull" @move="movePull" @end="endPull" @dismiss="hideSheet" :key="me.id" :chat="data.chat" :me="me.id" :user="user" :blocked="!!panel || drawer || busy" :run="run"/>
+      </div>
+    </Teleport>
     <div v-if="panel" class="veil modal" @click.self="close">
       <section
         role="dialog" aria-modal="true" aria-labelledby="panel-title" tabindex="-1"
@@ -1732,7 +1749,7 @@ async function signout() {
             <small>내 목록에서만 지워집니다. 비서의 답변 요청은 유지됩니다.</small>
             <button class="line push" :disabled="busy" @click="dismissWaiting(inbox.tabs[1])">답변 대기 모두 지우기 ({{ inbox.tabs[1].length }}건)</button>
           </div>
-          <button v-if="alertTab!==1 && chatCount" class="line" @click="home(7)"><MessageSquare/>단톡방 · 안 읽은 메시지 {{chatCount}}건 →</button>
+          <button v-if="alertTab!==1 && chatCount" class="line" @click="openChat()"><MessageSquare/>단톡방 · 안 읽은 메시지 {{chatCount}}건 →</button>
           <p v-if="!groups.length && (!chatCount || alertTab===1)" class="inEmpty">{{ ['미확인 알림이 없습니다.', '답변 대기 중인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
           <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="rows.length===1">
             <summary>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
