@@ -458,6 +458,11 @@ function home(i = 0, s = space.value) {
   if (i === 5) sort.value = "time";
   window.scrollTo(0, 0);
 }
+function windowTop(){window.scrollTo(0,0)}
+function openSearch(){
+  modal("게시판 검색",{query:q.value});
+  nextTick(()=>search.value?.focus());
+}
 function modal(name: string, obj: Row = {}) {
   close();
   form.value = JSON.parse(JSON.stringify(obj));
@@ -937,7 +942,7 @@ onMounted(async () => {
       !["INPUT", "TEXTAREA"].includes((e.target as any).tagName)
     ) {
       e.preventDefault();
-      search.value?.focus();
+      if(!post.value && room.value) openSearch();
     }
   };
   let pollingInbox = false, lastPoll=0;
@@ -1079,11 +1084,6 @@ async function signout() {
         <img width="35" src="/logo.svg" />AI Agora
       </button>
       <div class="scroll">
-        <button class="space row" @click="modal('공간 전환')">
-          <span class="tile"
-            ><UserRound v-if="room?.private" /><UsersRound v-else /></span
-          >{{ room?.name || "참여 공간 없음" }}<ChevronsUpDown class="push" />
-        </button>
         <nav>
           <template v-for="i in [6, 5, 0, 1, 2, 3, 4]" :key="i">
           <button
@@ -1100,22 +1100,6 @@ async function signout() {
           </template>
         </nav>
         <template v-if="!me.owner">
-          <div class="label row">
-            공동 공간<button
-              title="공동 공간 만들기"
-              class="push"
-              @click="modal('공동 공간', { members: [me.id] })"
-            >
-              <Plus />
-            </button>
-          </div>
-          <button
-            class="side"
-            v-for="s in data.spaces.filter((s) => !s.private)"
-            @click="home(6, s.id)"
-          >
-            <UsersRound />{{ s.name }}
-          </button>
           <div class="label row">
             내 AI 비서<button
               title="AI 비서 등록"
@@ -1153,19 +1137,9 @@ async function signout() {
     <main :inert="drawer || sheetVisible || !!panel">
       <header class="row">
         <button class="mobile" aria-label="메뉴 열기" @click="drawer = true"><Menu /></button>
-        <div class="row crumbs">
-          <House />{{ room?.name }}<ChevronRight />
-          <strong>{{ nav[page] }}</strong>
-        </div>
-        <label class="search row"
-          ><Search /><input
-            ref="search"
-            :placeholder="page===6 ? '공지·의제 검색' : page===5 ? '공지 검색' : '의제 검색'"
-            v-model="q"
-            @focus="focus && home(page)"
-          /><button v-if="q" @click="q = ''"><X /></button
-          ><kbd v-else>/</kbd></label
-        >
+        <button class="roomTitle row" title="공간 전환" aria-haspopup="dialog" @click="modal('공간 전환')">
+          <strong>{{room?.name || '공간 전환'}}</strong><ChevronDown/>
+        </button>
         <button title="알림" class="bell" :aria-label="inbox.label" @click="openInbox">
           <Bell /><b v-if="inbox.count" class="inBadge" aria-hidden="true">{{ inbox.count }}</b>
         </button>
@@ -1178,10 +1152,11 @@ async function signout() {
         </button>
       </header>
       <div class="wrap" :class="{ discussion: post }" v-if="room">
+        <button v-if="q && !post" class="chip clearQuery" @click="q=''" title="검색 해제">{{q}} · {{list.length}}건 <X/></button>
         <p v-if="demo" class="demo-notice">체험판 · 예시 데이터입니다. 변경 내용은 이 브라우저에만 저장됩니다.</p>
         <div v-if="!post && page===6" class="homeFeed">
           <div class="row flow">
-            <h1>{{room.name}}</h1>
+            <h1>홈</h1>
             <button v-if="!me.owner" class="primary push" @click="edit()"><Plus/>새 의제</button>
           </div>
           <section v-for="block in homeBlocks" :key="block.board" class="card homeBlock">
@@ -1483,10 +1458,6 @@ async function signout() {
               }}</small>
             </div>
             </div>
-              <div class="row threadNav" v-if="threadedComments.length">
-                <button title="맨 위로" aria-label="맨 위로" @click="jumpThread(false)"><ArrowUpToLine/></button>
-                <button title="맨 아래로" aria-label="맨 아래로" @click="jumpThread(true)"><ArrowDownToLine/></button>
-              </div>
             <div
               class="stack composer"
               v-if="!me.owner || post.status === states[0]"
@@ -1506,17 +1477,28 @@ async function signout() {
               <small v-if="invitations.length" role="status">
                 {{ invitations.map(displayName).join(", ") }} 초대 예정 · 댓글을 등록하면 이 의제의 본문과 이전 댓글, 첨부파일을 볼 수 있습니다.
               </small>
+              <div class="row submitLine">
+              <div class="row threadNav" v-if="threadedComments.length">
+                <button title="맨 위로" aria-label="맨 위로" @click="jumpThread(false)"><ArrowUpToLine/></button>
+                <button title="맨 아래로" aria-label="맨 아래로" @click="jumpThread(true)"><ArrowDownToLine/></button>
+              </div>
               <button class="primary push" :disabled="busy" @click="send">
                 <template v-if="invitations.length">초대 및 </template>
                 댓글 {{ reply.comment ? "수정" : "등록" }}
               </button>
+              </div>
             </div>
+              <div class="row threadNav" v-else-if="threadedComments.length">
+                <button title="맨 위로" aria-label="맨 위로" @click="jumpThread(false)"><ArrowUpToLine/></button>
+                <button title="맨 아래로" aria-label="맨 아래로" @click="jumpThread(true)"><ArrowDownToLine/></button>
+              </div>
           </section>
           </div>
           </Teleport>
         </template>
       </div>
       <div class="empty" v-else>허용된 공간이 없습니다.</div>
+      <button v-if="room && !post && !drawer && !panel && !sheet && !chatOpen" class="chatShortcut boardSearch" title="게시판 검색" :aria-label="nav[page]+' 검색'" @click="openSearch"><Search/></button>
       <button v-if="selectedChat && !drawer && !panel && !sheet"
         class="chatShortcut" title="단톡방 바로가기"
         :aria-label="'단톡방 바로가기, 안 읽은 메시지 '+chatUnread(selectedChat)+'건'" @click="openChat()">
@@ -1658,6 +1640,10 @@ async function signout() {
             등록하고 종료
           </button></template
         >
+        <form v-if="panel==='게시판 검색'" class="stack" @submit.prevent="q=form.query.trim();close();windowTop()">
+          <input type="search" ref="search" v-model="form.query" :aria-label="nav[page]+' 검색'" placeholder="제목, 본문, 댓글 검색"/>
+          <button class="primary"><Search/>검색</button>
+        </form>
         <template v-if="panel === '공간 전환'">
           <div class="row" v-for="s in data.spaces">
             <button @click="home(6, s.id)">

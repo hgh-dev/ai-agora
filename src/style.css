@@ -1244,3 +1244,17 @@ header .search { min-width:0; }
 .chatShortcut .inBadge { top:-4px; right:-6px; font-size:12px; }
 main:has(.chatShortcut) .wrap {padding-bottom:calc(94px + env(safe-area-inset-bottom))}
 html:has(.chatShortcut) {scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+
+header .roomTitle {position:absolute;left:50%;transform:translateX(-50%);max-width:calc(100% - 230px);gap:6px;color:var(--purple);font-size:clamp(18px,2vw,23px);height:44px}
+.roomTitle strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:750}
+.roomTitle svg {flex:none;width:18px}
+header .bell {margin-left:auto}
+header .account {max-width:155px}
+header .account strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chatShortcut.boardSearch {right:calc(max(16px,env(safe-area-inset-right)) + 60px);background:var(--card);color:var(--purple);border:1px solid var(--border)}
+.chatShortcut.boardSearch:hover {background:var(--soft)}
+.clearQuery {max-width:100%;overflow-wrap:anywhere;margin-bottom:12px}
+.submitLine {flex:none;justify-content:space-between}
+.submitLine .threadNav {gap:6px}
+@media(min-width:731px){header .roomTitle{max-width:calc(100% - 470px)}}
+@media(max-width:730px){header .roomTitle{max-width:calc(100% - 202px)}}
