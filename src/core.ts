@@ -393,7 +393,13 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     check(["read", "comment", "activity", "alert", "finish"].includes(op));
     me.last = now;
     d.events.unshift({ actor: id, time: now, op, post: p?.id });
-    d.events.length = Math.min(500, d.events.length);
+    const counts = new Map<string, number>();
+    d.events = d.events.filter((event) => {
+      const count = counts.get(event.actor) || 0;
+      if (count >= 36) return false;
+      counts.set(event.actor, count + 1);
+      return true;
+    });
   }
   if (op === "activity") return;
   if (op === "profile") {
