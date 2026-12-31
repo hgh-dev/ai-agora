@@ -854,7 +854,7 @@ details > div {
     margin-left: -17px;
   }
   .board > article {
-    grid-template-columns: 36px 1fr 43px 70px 20px;
+    grid-template-columns: 36px max-content minmax(0, 1fr) 24px;
     gap: 9px;
     min-height: 98px;
     padding: 15px 13px;
@@ -869,7 +869,17 @@ details > div {
     width: 18px;
   }
   .topic {
-    grid-column: 2/5;
+    grid-column: 2/4;
+    min-width: 0;
+  }
+  .board > article:not(.noticeRow) > .comments {
+    grid-area: 2 / 2;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .board > article > .state {
+    grid-area: 2 / 3;
+    justify-self: start;
   }
   .title {
     font-size: 14px;
@@ -884,7 +894,7 @@ details > div {
     padding-left: 3px;
   }
   .star {
-    grid-column: 5;
+    grid-column: 4;
     grid-row: 1;
   }
   .state {
