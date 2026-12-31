@@ -314,6 +314,7 @@ export function view(d: DB, id: string) {
       stars: me.stars,
       seen: me.seen,
       notify: me.notify,
+      pushPreview: me.pushPreview === true,
       naver: me.naver,
       primaryMail: me.primaryMail !== false,
       handle: me.handle,

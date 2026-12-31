@@ -4,13 +4,17 @@ self.addEventListener('fetch',e=>{if(e.request.mode==='navigate')e.respondWith(f
 
 self.addEventListener("push", event => {
   event.waitUntil((async () => {
-    const count = event.data?.json()?.count;
+    const {count,space,kind,post,comment,text,detail} = event.data?.json() || {};
+    const valid = id => typeof id === "string" && /^[\w-]+$/.test(id);
+    const path = kind === "chat" && valid(space) ? "push/chat/"+space :
+      valid(post) ? post+(valid(comment)?"/"+comment:"") : "push/inbox";
     if (!Number.isSafeInteger(count) || count < 1) return;
     const tasks = [self.registration.showNotification("AI Agora", {
-      body: "읽지 않은 알림이 " + count + "개 있습니다.",
+      data: {path},
+      body: text ? [text,detail].filter(Boolean).join("\n") : "읽지 않은 알림이 " + count + "개 있습니다.",
       icon: new URL("192.png", self.registration.scope).href,
       badge: new URL("notification.png", self.registration.scope).href,
-      tag: "agora-unread",
+      tag: valid(space) ? "agora-unread:"+space+":"+kind : "agora-unread",
       renotify: true,
       silent: false,
       vibrate: [180, 100, 180],
@@ -26,9 +30,10 @@ self.addEventListener("notificationclick", event => {
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({type:"window"});
     const win = windows.find(w => w.url.startsWith(self.registration.scope));
+    const path = event.notification.data?.path || "push/inbox";
     if (win) {
       await win.focus();
-      win.postMessage("agora-refresh");
-    } else await self.clients.openWindow(self.registration.scope);
+      win.postMessage({type:"agora-open",path});
+    } else await self.clients.openWindow(self.registration.scope+"#"+path);
   })());
 });

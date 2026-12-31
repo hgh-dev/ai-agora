@@ -14,8 +14,8 @@ export async function badge(count: number) {
   } catch { /* OS badge settings vary. */ }
   if (!count && "serviceWorker" in navigator) {
     const reg = await navigator.serviceWorker.getRegistration();
-    const notices = await reg?.getNotifications?.({tag:"agora-unread"});
-    notices?.forEach(n => n.close());
+    const notices = await reg?.getNotifications?.();
+    notices?.filter(n => /^agora-unread(:|$)/.test(n.tag)).forEach(n => n.close());
   }
 }
 

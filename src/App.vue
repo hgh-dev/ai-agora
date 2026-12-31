@@ -611,6 +611,16 @@ async function run(op = "view", x: Row = {}, done?: (v: any) => void) {
     busy.value = false;
   }
 }
+function followPush(path:string) {
+  chatOpen.value = sheet.value = false;
+  if(!path.startsWith("push/")) return open(path);
+  history.replaceState(null,"",location.pathname);
+  const [,kind,id] = path.split("/");
+  if(kind==="chat" && data.value.spaces.some(s=>s.id===id)){
+    home(6,id);
+    openChat(id);
+  } else openInbox();
+}
 async function open(path: string, visitOnly = false) {
   const [id, comment] = path.split("/");
   const p = data.value.posts.find((p) => p.id === id);
@@ -924,7 +934,7 @@ async function auth() {
   try {
     if (agentLogin.value ? await loginAgent(agentId.value,token.value,rememberAgent.value) : await login(email.value, token.value,register.value)) {
       await run();
-      if (data.value && location.hash) open(location.hash.slice(1));
+      if (data.value && location.hash) followPush(location.hash.slice(1));
     } else if(edge){sent.value=true;register.value=false}
     else stage.value = "인증 코드";
     token.value=""
@@ -971,6 +981,17 @@ onMounted(async () => {
   document.addEventListener("pointerdown", dismiss);
   document.addEventListener("focusin", dismiss);
   navigator.serviceWorker?.addEventListener("message", async e => {
+    if(e.data?.type==="agora-open" && typeof e.data.path==="string"){
+      if(!data.value) {location.hash=e.data.path;return}
+      const account=me.value.id, start=revision;
+      try {
+        const res=await api("view");
+        if(account!==me.value.id || account!==res.data.me.id)return;
+        if(start===revision)data.value=res.data;
+      } catch {}
+      if(account===me.value.id)followPush(e.data.path);
+      return;
+    }
     if (e.data !== "agora-refresh" || !data.value || busy.value || document.hidden) return;
     const start = revision;
     try {
@@ -985,7 +1006,7 @@ onMounted(async () => {
   window.onoffline = () => (online.value = false);
   window.onhashchange = () => {
     if (data.value) {
-      if (location.hash) open(location.hash.slice(1));
+      if (location.hash) followPush(location.hash.slice(1));
       else backToBoard();
     }
   };
@@ -1030,7 +1051,7 @@ onMounted(async () => {
   try {
     if (await init()) {
       await run();
-      if (data.value && location.hash) open(location.hash.slice(1));
+      if (data.value && location.hash) followPush(location.hash.slice(1));
       refresh();
     } else stage.value = "로그인";
   } catch (e: any) {
@@ -1906,6 +1927,9 @@ async function signout() {
               @click="toggleDevice(me.id, msg).then(() => badge(inbox.count))">
               {{ changing ? "설정 중…" : subscribed ? "이 기기 푸시 알림 끄기" : "이 기기 푸시 알림 켜기" }}
             </button>
+            <label><input type="checkbox" :checked="me.pushPreview" :disabled="busy"
+              @change="run('pushPreview',{enabled:($event.target as HTMLInputElement).checked})"> 푸시에 작성자와 게시글 제목 표시</label>
+            <small>이 계정의 모든 기기에 적용됩니다. 단톡방 메시지와 댓글 본문은 항상 숨깁니다.</small>
             <small v-if="supported">푸시를 켜면 앱을 닫아도 새 알림을 받습니다. 아이콘 배지 표시는 기기 설정에 따라 달라집니다.</small>
             <small v-else>이 브라우저에서는 푸시를 사용할 수 없습니다. iPhone에서는 홈 화면에 추가한 앱에서 열어 주세요.</small>
           </div>

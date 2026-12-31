@@ -367,6 +367,9 @@ export default {
                 delete a.apiMailOff;
               }
             }
+          } else if (op === "pushPreview") {
+            check(!ai && !u.owner && typeof x.enabled === "boolean");
+            u.pushPreview = x.enabled;
           } else if (op === "pushKey" || op === "pushDevice") {
             check(!ai && !u.owner);
             if (op === "pushKey") value = await pushKey(u);
