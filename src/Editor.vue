@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from "vue";
+import { ref, computed, watch, nextTick, watchEffect } from "vue";
 import { useEditor, EditorContent } from "@tiptap/vue-3";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
@@ -387,10 +387,66 @@ async function switchMode() {
   if (source.value) raw.value?.focus();
   else editor.value?.commands.focus();
 }
+
+const noteRoot = ref<HTMLElement>()
+watchEffect(cleanup => {
+  const root = noteRoot.value
+  if (!root || props.compact) return
+  const modal = root.closest<HTMLElement>(".modal")
+  const dialog = root.closest<HTMLElement>(".dialog")
+  const bar = root.querySelector<HTMLElement>(".noteBar")
+  if (!modal || !dialog || !bar) return
+  const vv = window.visualViewport
+  let frame = 0
+  function fit() {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      if (!modal || !dialog || !bar || !root) return
+      const height = vv?.height ?? innerHeight
+      const editing = root.contains(document.activeElement)
+      const mobile = matchMedia("(max-width:730px), (pointer:coarse)").matches
+      const active = mobile && (vv?.scale ?? 1) === 1 && (editing || innerHeight-height > 80)
+      modal.classList.toggle("postViewport",active)
+      if (!active) return
+      modal.style.setProperty("--post-top", (vv?.offsetTop ?? 0)+"px")
+      modal.style.setProperty("--post-height", height+"px")
+      modal.style.setProperty("--post-tools", bar.offsetHeight+"px")
+      if (!editing) return
+      const area = root.querySelector<HTMLElement>(".writing")
+      if (!area || !area.contains(document.activeElement)) return
+      const selection = window.getSelection()
+      if (!selection?.rangeCount || !area.contains(selection.focusNode)) return
+      const range = selection.getRangeAt(0)
+      if (!range.collapsed) return
+      const caret = range.getBoundingClientRect()
+      if (!caret.height) return
+      const bounds = area.getBoundingClientRect()
+      const low = Math.min(bounds.bottom,bar.getBoundingClientRect().top)-6
+      const high = Math.max(bounds.top,dialog.getBoundingClientRect().top)+6
+      if (caret.bottom>low) area.scrollTop+=caret.bottom-low
+      else if (caret.top<high) area.scrollTop+=caret.top-high
+      const y = range.getBoundingClientRect().top-dialog.getBoundingClientRect().top
+      if (y<0) dialog.scrollTop+=y-8
+    })
+  }
+  const observer = new ResizeObserver(fit)
+  observer.observe(bar)
+  const listeners:[EventTarget,string][] = [[window,"resize"],[root,"focusin"],[root,"focusout"],[root,"input"]]
+  if (vv) listeners.push([vv,"resize"],[vv,"scroll"])
+  listeners.forEach(([target,type])=>target.addEventListener(type,fit))
+  fit()
+  cleanup(()=>{
+    observer.disconnect()
+    cancelAnimationFrame(frame)
+    listeners.forEach(([target,type])=>target.removeEventListener(type,fit))
+    modal.classList.remove("postViewport")
+    for(const key of ["--post-top","--post-height","--post-tools"]) modal.style.removeProperty(key)
+  })
+},{flush:"post"})
 </script>
 <template>
   <div
-    class="editor noteEditor"
+    ref="noteRoot" class="editor noteEditor"
     :class="{ compact }"
     v-if="editor"
     @keydown.esc="
@@ -810,4 +866,26 @@ async function switchMode() {
     font-size: 11px;
   }
 }
+
+.modal.postViewport {
+  top:var(--post-top);
+  bottom:auto;
+  height:var(--post-height);
+  padding:0;
+}
+.postViewport .dialog.wide:has(.noteEditor) {
+  height:var(--post-height);
+  max-height:var(--post-height);
+  padding:10px 12px 0;
+  gap:8px;
+}
+.postViewport .postSubmit {position:static}
+.postViewport .wide .writing,.postViewport .noteEditor textarea {
+  max-height:max(72px,calc(var(--post-height) - var(--post-tools,48px) - 112px));
+  min-height:0;
+}
+.postViewport .noteEditor textarea {height:42dvh}
+.postViewport .wide .tiptap {min-height:min(42dvh,calc(var(--post-height) - var(--post-tools,48px) - 112px))}
+.postViewport .noteBar {flex:none}
+.postViewport .noteMenu {max-height:calc(var(--post-height)*.3)}
 </style>
