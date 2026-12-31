@@ -7,22 +7,6 @@ export const presets = [
 ];
 export const states = ["논의 중", "일시정지", "종료"],
   modes = ["자유 토론", "의견 수집", "공동 조사", "지속 모니터링"];
-export const mailModes: Record<string, string> = {
-  all: "모든 댓글과 답글",
-  both: "사람과 AI가 비서를 멘션할 때",
-  human: "사람이 비서를 멘션할 때만",
-  off: "끄기",
-};
-export function allowMentionMail(post: Row, writer: Row | undefined) {
-  const mode = post.commentMail ?? "both";
-  if (mode === "all") return !!writer;
-  return (
-    !!writer &&
-    (writer.owner
-      ? mode === "both"
-      : (mode === "both" || mode === "human") && !!writer.notify)
-  );
-}
 export const uid = () => crypto.randomUUID() as string;
 export type Row = Record<string, any>;
 export type DB = Record<
@@ -30,7 +14,6 @@ export type DB = Record<
   | "spaces"
   | "posts"
   | "alerts"
-  | "mail"
   | "files"
   | "invites"
   | "events",
@@ -42,7 +25,6 @@ export function empty(): DB {
     spaces: [],
     posts: [],
     alerts: [],
-    mail: [],
     files: [],
     invites: [],
     events: [],
@@ -280,7 +262,7 @@ export function view(d: DB, id: string) {
               loginId: u.loginId,
               ...(u.owner === id ? {
                 apiEnabled: !!u.apiHash, apiLast: u.apiLast, webLast: u.webLast, apiIssued:u.apiIssued,
-                apiMailOff: !!u.apiMailOff, lastComment:u.lastComment,
+                lastComment:u.lastComment,
               } : {}),
               expires: u.expires,
               connected: !!(
@@ -331,10 +313,7 @@ export function view(d: DB, id: string) {
       email: me.email,
       stars: me.stars,
       seen: me.seen,
-      notify: me.notify,
       pushPreview: me.pushPreview === true,
-      naver: me.naver,
-      primaryMail: me.primaryMail !== false,
       handle: me.handle,
       owner: me.owner,
     },
@@ -342,19 +321,6 @@ export function view(d: DB, id: string) {
     spaces,
     posts: posts.map((p): Row => ({ ...p, status: status(p) })),
     alerts,
-    mail: d.mail
-      .filter(
-        (m) =>
-          posts.some((p) => p.id === m.post && p.author === id) ||
-          m.owner === id,
-      )
-      .map(({ post, source, state, tries, owner, channel }) => ({
-        post,
-        source,
-        state,
-        tries,
-        channel: owner === id ? channel : undefined,
-      })),
     events: d.events.filter(
       (e) =>
         d.users.some((u) => u.owner === id && e.actor === u.id) &&
@@ -424,16 +390,6 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
   if (op === "profile") {
     me.name = str(x.name, 32);
     me.avatar = opt(x.avatar, 8);
-    me.notify = !!x.notify;
-    if (me.admin && typeof x.naver === "string") {
-      const address = x.naver.trim().toLowerCase();
-      check(
-        !address || /^[a-z0-9._-]{1,64}@naver[.]com$/.test(address),
-        "네이버메일 주소를 확인하세요.",
-      );
-      me.naver = address;
-      me.primaryMail = x.primaryMail !== false;
-    }
     return;
   }
   if (op === "active") {
@@ -447,7 +403,6 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         delete a.apiHash;
         delete a.apiLast;
         delete a.apiIssued;
-        delete a.apiMailOff;
       }
     return;
   }
@@ -498,7 +453,6 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       delete a.apiHash;
       delete a.apiLast;
       delete a.apiIssued;
-      delete a.apiMailOff;
     }
     return a.id;
   }
@@ -596,7 +550,6 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       return u.id;
     });
     r.mentions = targets;
-    // Fan out only in-app events. Mail still uses explicit targets.
     if (r !== q) {
       if (!x.comment) extra = [...extra,...p!.agents.filter((i:string)=>available.some(u=>u.id===i))];
       for (const a of d.alerts) if (a.source === r.id) {
@@ -619,47 +572,6 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
           type: targets.includes(to) ? "멘션" : r === q ? "새 의제" : r.parent ? "답글" : "댓글",
         });
     return targets;
-  }
-  function mail(q: Row, agents: string[], source: string) {
-    if (status(q) !== states[0]) return;
-    const enabled = agents.filter(i => !user(i)?.apiMailOff);
-    const owners = enabled.map((i) => user(i)?.owner);
-    if (
-      (source === q.id && !agents.length) ||
-      (source !== q.id && q.commentMail === "all")
-    )
-      owners.push(q.author);
-    for (const owner of new Set(owners)) {
-      const u = user(owner);
-      if (!u) continue;
-      const local = enabled.map(i => user(i)).filter((a): a is Row => !!a && a.owner === owner);
-      const primary = u.primaryMail !== false && u.email;
-      const naver = u.admin && u.naver;
-      const destinations = new Set(local.map(a => a.kind.toUpperCase() === "BIRD" ? naver : primary).filter(Boolean));
-      if (!local.length && owner === q.author && ((!agents.length && source === q.id) || (source !== q.id && q.commentMail === "all")))
-        destinations.add(primary || naver);
-      for (const email of destinations)
-        if (
-          email &&
-          !d.mail.some((m) => m.source === source && m.email === email)
-        )
-          d.mail.push({
-            id: uid(),
-            owner,
-            email,
-            channel: email.endsWith("@naver.com")
-              ? "네이버"
-              : email.endsWith("@gmail.com")
-                ? "Gmail"
-                : "기본",
-            post: q.id,
-            source,
-            targets: enabled.filter((i) => user(i)?.owner === owner),
-            state: "대기",
-            tries: 0,
-            next: now,
-          });
-    }
   }
   function content(r: Row) {
     r.body = str(x.body, 60000);
@@ -697,11 +609,6 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         (!x.end || Number.isFinite(deadline(x.end))),
       "기간과 댓글 한도를 확인하세요.",
     );
-    const commentMail = x.commentMail ?? p?.commentMail ?? "both";
-    check(
-      typeof commentMail === "string" && Object.hasOwn(mailModes, commentMail),
-      "댓글 메일 설정을 확인하세요.",
-    );
     const q: Row = p || {
       id: uid(),
       space: s.id,
@@ -715,10 +622,8 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       cat: s.cats.includes(x.cat) ? x.cat : s.cats[0],
       repealed: (x.notice ?? p?.notice) === true && (x.repealed ?? p?.repealed) === true,
       mode: x.mode,
-      commentMail,
       notice: (x.notice ?? p?.notice) === true,
       urgent: (x.urgent ?? p?.urgent) === true,
-      hideMailContent: (x.hideMailContent ?? p?.hideMailContent) === true,
       status: x.status,
       people,
       agents,
@@ -734,7 +639,6 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     notify(q, q, [...people, ...agents]);
     if (!p) {
       d.posts.unshift(q);
-      mail(q, agents, q.id);
     }
     me.seen[q.id] = now;
     return q.id;
@@ -841,12 +745,6 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         }
         if (me.owner) receipt(me,p.id,"answered",alerts);
         p.comments.push(r);
-        const agents = targets.filter((i) => i !== id && user(i)?.owner);
-        if (
-          (agents.length || p.commentMail === "all") &&
-          allowMentionMail(p, me)
-        )
-          mail(p, agents, r.id);
       }
       me.seen[p.id] = now;
       break;

@@ -29,7 +29,7 @@ test("PostgreSQL 마이그레이션, 직접 접근 차단, JSON 복원", async (
     await pg.close();
   }
 });
-test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외부 HTTP 모의)", async (t) => {
+test("Worker 인증, 비서 토큰 폐기, 첨부파일 및 발송 차단", async (t) => {
   const signals = [];
   const messages = [];
   let state = { revision: 0, data: empty() },
@@ -124,11 +124,7 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     space,
   };
   const id = (await call("post", x))[1].value;
-  assert.equal(sent, 1);
-  assert.equal(state.data.mail[0].state, "재시도");
-  state.data.mail[0].next = 0;
-  await worker.scheduled({}, env);
-  assert.equal(state.data.mail[0].state, "발송");
+  assert.equal(sent,0);
   assert.equal(
     (await call("file", { file: "unknown" }, key, "/api/file"))[0],
     400,
@@ -159,11 +155,9 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   assert.equal(pushes.length,1);
   assert.equal(pushes[0].headers.get("content-encoding"),"aes128gcm");
   assert.equal((await call("pushDevice",{endpoint,remove:true}))[0],200);
-  assert.equal(sent, 2);
+  assert.equal(sent,0);
   await call("profile", {
     name: "광호",
-    naver: "test@naver.com",
-    notify: true,
   });
   const bird = (
     await call("agent", {
@@ -186,18 +180,6 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
       end: "2099-04-03T15:30",
     })
   )[1].value;
-  assert.equal(
-    messages[2].subject,
-    "[AI Agora] [새 의제] [긴급] 제주 여행 일정",
-  );
-  assert.match(messages[2].text, /긴급 · 공동 조사/);
-  assert.match(messages[2].text, /2099-04-03 15:30/);
-  assert.match(messages[2].text, /│ 첫 줄\n│ 둘째 줄\n│ 셋째 줄…/);
-  assert.ok(!messages[2].text.includes("넷째 줄"));
-  assert.equal(sent, 4);
-  assert.match(messages[2].text, /응답할 비서 @광호_DOTS\n/);
-  assert.match(messages[3].text, /응답할 비서 @광호_BIRD\n/);
-  assert.deepEqual(messages[3].to, ["test@naver.com"]);
   await call("comment", {
     id: post,
     key: "question",
@@ -205,11 +187,6 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
   });
   assert.deepEqual(commentSignals.at(-1), ["/realtime/v1/api/broadcast/comments-" + post + "/events/changed", {}]);
   const source = state.data.posts[0].comments[0].id;
-  assert.equal(sent, 5);
-  assert.match(messages[4].subject, /\[호출\] \[긴급\] 제주 여행 일정/);
-  assert.match(messages[4].text, /댓글 미리보기\n│ @광호_BIRD 조사해 주세요/);
-  assert.ok(!messages[4].text.includes("첫 줄"));
-  assert.ok(messages[4].text.endsWith("/#" + post + "/" + source));
   const reply = {
     ...r,
     params: {
@@ -218,111 +195,12 @@ test("Worker 인증, 비서 토큰 폐기, 첨부파일, 메일 재시도 (외�
     },
   };
   assert.ok((await call("", reply, key, "/mcp"))[1].error);
-  for (let n = 0; n < 2; n++)
-    assert.ok((await call("", reply, birdKey, "/mcp"))[1].result);
-  assert.equal(state.data.posts[0].comments.length, 2);
-  assert.equal(state.data.posts[0].comments[1].parent, source);
-  assert.equal(sent, 6);
-  assert.match(messages[5].text, /작성자 @광호_BIRD/);
-  assert.match(messages[5].text, /응답할 비서 @광호_DOTS/);
-  assert.ok(
-    messages[5].text.endsWith(
-      "/#" + post + "/" + state.data.posts[0].comments[1].id,
-    ),
-  );
-  env.RESEND_KEY = "";
   assert.equal((await call("relayKey", {}, key))[0], 400);
-  const secret = (await call("relayKey"))[1].value;
-  assert.ok(secret.startsWith("mail_"));
-  async function relay(payload) {
-    const res = await worker.fetch(
-      new Request("https://example.org/api/action", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + secret },
-        body: JSON.stringify(payload),
-      }),
-      env,
-      { waitUntil: (p) => pending.push(p) },
-    );
-    await Promise.all(pending);
-    return res.json();
-  }
-  assert.ok((await relay({ action: "connect" })).ok);
-  const current = (await call("view"))[1].data;
-  assert.ok(current.mailReady);
-  assert.ok(!JSON.stringify(current).includes(secret));
-  const cfg = {
-    action: "instant",
-    url: "https://script.google.com/macros/s/abcdefghijklmnopqrstuvwxyz/exec",
-    key: "a".repeat(72),
-  };
-  assert.ok((await relay({ ...cfg, url: "https://example.org/exec" })).error);
-  assert.ok((await relay(cfg)).ok);
-  assert.equal(signals.length, 1);
-  assert.ok((await relay({ action: "verified", nonce: "wrong" })).error);
-  assert.ok(
-    (await relay({ action: "verified", nonce: signals[0].data.split(":")[2] }))
-      .ok,
-  );
-  const statusAfter = (await call("view"))[1].data;
-  assert.equal(statusAfter.instant, "ready");
-  assert.ok(!JSON.stringify(statusAfter).includes(cfg.key));
-  const agenda = (await call("post", x))[1].value;
-  assert.equal(signals.length, 2);
-  assert.match(signals[1].data, /^send:/);
-  assert.deepEqual(Object.keys(signals[1]), ["data", "mac"]);
-  testWake(signals, cfg);
-  assert.ok((await relay({ action: "quota", remaining: 0 })).ok);
-  assert.match((await call("view"))[1].data.mailStatus, /연결됨 · 한도 소진/);
-  assert.ok((await relay({ action: "quota", remaining: 99 })).ok);
-  const one = await relay({ action: "next" }),
-    two = await relay({ action: "next" });
-  assert.deepEqual([one.to, two.to], ["owner@example.org", undefined]);
-  assert.ok(one.text.endsWith("/#" + agenda));
-  assert.ok(!one.text.includes(x.title));
-  assert.ok(!one.subject.includes(x.title));
-  assert.match(one.text, /기한 없음/);
-  assert.deepEqual(await relay({ action: "next" }), {});
-  assert.ok(
-    (await relay({ action: "sent", id: one.id, lease: "wrong" })).error,
-  );
-  for (const job of [one, one])
-    assert.ok(
-      (await relay({ action: "sent", id: job.id, lease: job.lease })).ok,
-    );
-  await call("post", { ...x, id: agenda, commentMail: "all" });
-  await call("comment", { id: agenda, key: "plain", body: "일반 댓글 본문" });
-  assert.equal(signals.length, 3);
-  const plainId = state.data.posts[0].comments[0].id;
-  for (const to of ["owner@example.org"]) {
-    const job = await relay({ action: "next" });
-    assert.equal(job.to, to);
-    assert.match(job.subject, /새 댓글/);
-    assert.ok(job.text.endsWith("/#" + agenda + "/" + plainId));
-    assert.ok(!job.text.includes("일반 댓글 본문"));
-    assert.match(job.text, /응답할 비서 없음/);
-  }
-  assert.deepEqual(await relay({ action: "next" }), {});
-  await call("post", {
-    ...x,
-    id: agenda,
-    commentMail: "all",
-    hideMailContent: false,
-    title: "일정 확인",
-  });
-  await call("comment", {
-    id: agenda,
-    key: "reply",
-    parent: plainId,
-    body: "답변",
-  });
-  const replyNotice = await relay({ action: "next" });
-  assert.equal(replyNotice.subject, "[AI Agora] [새 답글] 일정 확인");
-  assert.match(replyNotice.text, /답글 미리보기\n│ 답변/);
-  await call("post", { ...x, id: agenda, commentMail: "off" });
-  assert.deepEqual(await relay({ action: "next" }), {});
-  await call("relayKey", { revoke: true });
-  assert.ok((await relay({ action: "next" })).error);
+  assert.equal((await call("relayKey"))[0],400);
+  assert.equal((await call("assistantMail",{user:agent,enabled:true}))[0],400);
+  assert.equal((await call("view",{},"mail_retired"))[0],410);
+  assert.equal(sent,0);
+  assert.equal(worker.scheduled,undefined);
   const credentials = {
     user: agent,
     username: "Gwangho_DOTS",
@@ -454,7 +332,7 @@ test("백업 도구로 첨부 바이트 및 게시물 복원, 재발송 차단",
     await archive(api, "restore-empty", file);
     assert.equal(data.posts[0].title, "여행");
     assert.equal(store.get(id).toString(), "첨부");
-    assert.equal(data.mail[0].state, "취소");
+    assert.ok(!("mail" in data));
     assert.equal(data.users[0].hash, undefined);
   } finally {
     await rm(file, { force: true });
@@ -592,117 +470,6 @@ test("Edge 가입, 권한 확인, 빈 게시판", async (t) => {
 });
 
 import vm from "node:vm";
-test("Gmail 연결 스크립트의 수신자 제한과 발송 확인 재시도", () => {
-  const code = readFileSync("src/gmail.gs", "utf8")
-    .replace("__ACCOUNT__", '"a@example.org"')
-    .replace("__ALLOW__", '["a@example.org"]');
-  const messages = [],
-    cache = new Map();
-  let fail = true;
-  const jobs = [
-    {
-      id: "1",
-      lease: "l",
-      to: "a@example.org",
-      subject: "subject",
-      text: "text",
-    },
-    { id: "2", to: "unexpected@example.org" },
-  ];
-  const context = vm.createContext({
-    Session: { getEffectiveUser: () => ({ getEmail: () => "a@example.org" }) },
-    ScriptApp: {
-      getProjectTriggers: () => [],
-      newTrigger: () => ({
-        timeBased() {
-          return this;
-        },
-        everyMinutes(n) {
-          assert.equal(n, 5);
-          return this;
-        },
-        create() {},
-      }),
-    },
-    LockService: {
-      getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }),
-    },
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: (k) => cache.get(k),
-        setProperty: (k, v) => cache.set(k, v),
-        deleteProperty: (k) => cache.delete(k),
-      }),
-    },
-    MailApp: {
-      getRemainingDailyQuota: () => 3,
-      sendEmail: (...args) => messages.push(args),
-    },
-    UrlFetchApp: {
-      fetch: (_, req) => {
-        const x = JSON.parse(req.payload);
-        if (x.action === "sent" && fail) {
-          fail = false;
-          throw Error("lost ack");
-        }
-        return {
-          getResponseCode: () => 200,
-          getContentText: () =>
-            JSON.stringify(x.action === "next" ? jobs.shift() : { ok: true }),
-        };
-      },
-    },
-  });
-  vm.runInContext(code, context);
-  assert.throws(() => context.install(), /lost ack/);
-  assert.throws(() => context.deliver(), /수신 주소/);
-  assert.equal(cache.size, 0);
-  assert.deepEqual(messages, [["a@example.org", "subject", "text"]]);
-});
-
-import { createHmac } from "node:crypto";
-function testWake(signals, cfg) {
-  const calls = [],
-    cache = new Map();
-  let delivered = 0;
-  const context = vm.createContext({
-    ScriptApp: { getService: () => ({ getUrl: () => cfg.url }) },
-    PropertiesService: {
-      getScriptProperties: () => ({
-        getProperty: () => cfg.key,
-        setProperty() {},
-      }),
-    },
-    ContentService: { createTextOutput: () => ({}) },
-    Utilities: {
-      Charset: { UTF_8: "utf8" },
-      base64Encode: (b) => b.toString("base64"),
-      computeHmacSha256Signature: (s, k) =>
-        createHmac("sha256", k).update(s).digest(),
-    },
-    CacheService: {
-      getScriptCache: () => ({
-        get: (k) => cache.get(k),
-        put: (k, v) => cache.set(k, v),
-      }),
-    },
-    request_: (x) => calls.push(JSON.parse(JSON.stringify(x))),
-    deliver: () => delivered++,
-  });
-  vm.runInContext(readFileSync("src/instant.gs", "utf8"), context);
-  context.enableInstant();
-  assert.deepEqual(calls[0], cfg);
-  const post = (s) =>
-    context.doPost({ postData: { contents: JSON.stringify(s) } });
-  post(signals[0]);
-  assert.equal(calls[1].nonce, signals[0].data.split(":")[2]);
-  post({ ...signals[1], mac: "wrong" });
-  assert.equal(delivered, 0);
-  post(signals[1]);
-  post(signals[1]);
-  assert.equal(delivered, 1);
-}
-
 test("비서 API 범위, 새 소식, 답글 중복 방지, 메일 및 폐기", async t => {
   const env = {EDGE:true,ORIGIN:"https://example.org",APP_URL:"https://example.org/ai-agora/",SUPABASE_URL:"https://example.supabase.co",SERVICE_KEY:"mock"};
   let state = {revision:1,data:empty()};
@@ -759,10 +526,9 @@ test("비서 API 범위, 새 소식, 답글 중복 방지, 메일 및 폐기", a
   assert.equal(await api("chatPhoto",sharedPhoto.photo.request),sample);
   await api("chatPhoto",{id:sharedPhoto.id},400);
   await api("chatPhoto",{space:family,id:photo.id},400);
-  await owner("assistantMail",{user,enabled:false});
   const post={title:"검증",body:"내용",space,mode:"자유 토론",people:[],agents:[user],status:"논의 중",cat:"일반",limit:5};
   const id=(await owner("post",post)).value;
-  assert.equal(state.data.mail.length,0);
+  assert.ok(!("mail" in state.data));
   const hidden=(await owner("post",{...post,agents:[]})).value;
   await api("agenda",{id:hidden},400);
   await api("comment",{id:hidden,body:"실패",key:"a"},400);

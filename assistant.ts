@@ -18,7 +18,7 @@ export function apiAgent(d: DB, hash: string) {
   );
 }
 
-// Return explicit public fields only. Never return user records, file keys or mail settings.
+// Return explicit public fields only. Never return user records, file keys.
 export function assistant(d: DB, id: string, input: Row, base: string) {
   const { me, user, posts: joined, spaces, alerts } = scope(d, id);
   const { op } = input;

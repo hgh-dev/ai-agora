@@ -53,9 +53,9 @@ test("개인 공간 분리와 공동 의제 권한", () => {
   );
   assert.throws(() => apply(d, b, "comment", { id, body: "a", key: "t" }));
 });
-test("메일, 멘션 중복 방지 및 대댓글 작성자 강제", () => {
+test("멘션 중복 방지 및 대댓글 작성자 강제", () => {
   const { d, a, b, id } = setup();
-  assert.equal(d.mail.length, 2);
+  assert.ok(!("mail" in d));
   assert.equal(view(d, b).alerts.length, 1);
   const x = { id, key: "r", body: "@영희_DOTS 조사", author: "b" };
   apply(d, a, "comment", x);
@@ -69,9 +69,6 @@ test("메일, 멘션 중복 방지 및 대댓글 작성자 강제", () => {
     body: "검토",
     parent: p.comments[0].id,
   });
-  assert.equal(d.mail.length, 3);
-  assert.equal(d.mail[2].owner, "b");
-  assert.deepEqual(d.mail[2].targets, [b]);
   assert.equal(p.comments[1].parent, p.comments[0].id);
   assert.throws(() => apply(d, b, "comment", { ...x, key: "other" }));
   assert.throws(() => apply(d, b, "post", {}));
@@ -98,7 +95,7 @@ test("MCP 도구, ID 위조 거절 및 비활성화", () => {
       method: "tools/call",
       params: { name, arguments: args },
     });
-  assert.equal(rpc(d, a, { method: "tools/list" }).result.tools.length, 19);
+  assert.equal(rpc(d, a, { method: "tools/list" }).result.tools.length, 18);
   assert.throws(() =>
     call("add_comment", { id, author: "a", key: "x", body: "hi" }),
   );
@@ -126,57 +123,6 @@ test("비서 비공개 정보, 알림, 회원 비활성화", () => {
   assert.throws(() => view(d, "b"));
 });
 
-test("의제별 멘션 메일, 기존 의제, 자기 호출, 중복 및 수정", () => {
-  for (const mode of ["both", "human", "off", undefined]) {
-    const { d, id, a, b, x } = setup();
-    if (mode) apply(d, "a", "post", { ...x, id, commentMail: mode });
-    else delete d.posts[0].commentMail;
-    d.users.find((u) => u.id === "a").notify = true;
-    apply(d, "a", "comment", { id, key: "h", body: "@영희_DOTS 확인" });
-    const n = mode === "off" ? 2 : 3;
-    assert.equal(d.mail.length, n);
-    apply(d, a, "comment", {
-      id,
-      key: "ai",
-      body: "@광호_DOTS @영희_DOTS @영희_DOTS",
-      parent: d.posts[0].comments[0].id,
-    });
-    assert.equal(d.mail.length, n + Number(!mode || mode === "both"));
-    assert.equal(
-      d.mail.some(
-        (m) => m.source === d.posts[0].comments[1].id && m.owner === "a",
-      ),
-      false,
-    );
-    apply(d, b, "comment", { id, key: "self", body: "@영희_DOTS" });
-    assert.equal(d.mail.length, n + Number(!mode || mode === "both"));
-    assert.throws(() =>
-      apply(d, "a", "post", { ...x, id, commentMail: "invalid" }),
-    );
-  }
-});
-test("모든 댓글은 의제 작성자에게, 멘션은 비서 소유자에게도 한 번씩 발송", () => {
-  const { d, id, a, b, x } = setup();
-  apply(d, "a", "post", { ...x, id, commentMail: "all" });
-  const send = (author, key, body, parent = undefined) => {
-    const n = d.mail.length;
-    apply(d, author, "comment", { id, key, body, parent });
-    return d.mail
-      .slice(n)
-      .map((m) => m.owner)
-      .sort();
-  };
-  assert.deepEqual(send(b, "1", "일반 AI 댓글"), ["a"]);
-  assert.deepEqual(send(a, "2", "@영희_DOTS 질문", d.posts[0].comments[0].id), [
-    "a",
-    "b",
-  ]);
-  assert.deepEqual(send("a", "3", "@광호_DOTS 질문"), ["a"]);
-  assert.deepEqual(send("a", "3", "@광호_DOTS 질문"), []);
-  assert.deepEqual(send("b", "4", "일반 답글", d.posts[0].comments[0].id), [
-    "a",
-  ]);
-});
 test("답변 대기는 읽은 후에도 유지되며 소유자와 비서만 조회", () => {
   const { d, a, b, id } = setup();
   apply(d, a, "read", { id });
@@ -198,7 +144,6 @@ test("답변 대기는 읽은 후에도 유지되며 소유자와 비서만 조�
 });
 test("기존 의제에 작성자가 멘션한 내 비서만 초대", () => {
   const { d, id, space, b } = setup();
-  d.users.find(u => u.id === "a").notify = true;
   const muse = apply(d,"a","agent",{kind:"MUSE",name:"Meta Muse",role:"기획",active:true,allowed:[space]});
   const x = {id, body:"@광호_MUSE 확인", key:"invite", inviteAgents:[muse]};
   assert.equal(view(d,muse).posts.length,0);
@@ -207,7 +152,7 @@ test("기존 의제에 작성자가 멘션한 내 비서만 초대", () => {
   assert.equal(view(d,muse).posts.length,0);
   apply(d,"a","comment",x);
   assert.equal(view(d,muse).posts[0].comments.length,2);
-  assert.ok(d.mail.at(-1).targets.includes(muse));
+  assert.ok(view(d,muse).alerts.some(a=>a.type==="멘션"));
 });
 
 test("공지 지정, 기존 글 수정 시 유지 및 해제", () => {
@@ -235,13 +180,11 @@ test("알림 원본 중복 제거, 비서별 읽음과 응답, API ack, 재접�
   const inbox=u=>inboxModel(view(JSON.parse(JSON.stringify(d)),u));
   const agent=d.users.find(u=>u.id===a);
   agent.apiHash="mock";
-  d.posts[0].commentMail="off";
-  const n=d.mail.length;
   apply(d,"a","comment",{id,body:"새 댓글",key:"one"});
   const first=d.posts[0].comments[0].id;
   apply(d,"a","comment",{id,body:"@광호_DOTS 확인",key:"two",parent:first});
   const second=d.posts[0].comments[1].id;
-  assert.equal(d.mail.length,n);
+  assert.ok(!("mail" in d));
   assert.equal(inbox(a).label,"알림 3건, 미확인 3건");
   assert.equal(inbox(b).tabs[0][0].type,"답글");
   const other=inbox(b).label;

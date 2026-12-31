@@ -54,7 +54,7 @@ export async function archive(api, mode, path) {
     delete u.apiLast;
     delete u.apiMailOff;
   }
-  for (const m of data.mail) if (m.state !== "발송") m.state = "취소";
+  delete data.mail;
   const r = await api
     .from("agora")
     .update({ data, revision: row.revision + 1 })

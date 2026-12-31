@@ -42,8 +42,6 @@ Deno.serve(async (req) => {
         ORIGIN: origin,
         APP_URL: origin + "/ai-agora/",
         EDGE: true,
-        RESEND_KEY: env.get("RESEND_KEY"),
-        FROM: env.get("FROM"),
       },
       { waitUntil: (p) => EdgeRuntime.waitUntil(p) },
     );

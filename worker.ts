@@ -10,11 +10,8 @@ import {
   validSession,
   join,
   apply,
-  allowMentionMail,
   deadline,
   view,
-  status,
-  states,
 } from "./src/core.ts";
 import { rpc } from "./src/mcp.ts";
 type Env = {
@@ -24,8 +21,6 @@ type Env = {
   ADMIN_EMAIL: string;
   EDGE?: boolean;
   APP_URL?: string;
-  RESEND_KEY: string;
-  FROM: string;
   ORIGIN: string;
   ASSETS: Fetcher;
   RATE: RateLimit;
@@ -46,6 +41,16 @@ async function transaction(e: Env, fn: (d: DB) => any, write = true) {
   for (let n = 0; n < 4; n++) {
     const { data: row, error } = await table.select("*").eq("id", 1).single();
     check(row && !error, "데이터베이스 연결 오류");
+    // Discard obsolete notification queues and credentials on legacy snapshots.
+    if ("mail" in row.data) {
+      delete row.data.mail;
+      for (const u of row.data.users)
+        for (const k of ["relayHash","relayAt","instant","quotaAt","quotaLeft","apiMailOff","notify","naver","primaryMail"]) delete u[k];
+      for (const p of row.data.posts) {
+        delete p.commentMail;
+        delete p.hideMailContent;
+      }
+    }
     const result = await fn(row.data);
     if (!write) return result;
     const res = await table
@@ -130,7 +135,7 @@ export default {
       authenticated = false;
     try {
       if (path === "/api/action" && token.startsWith("mail_"))
-        return await relay(e, token, req, ctx);
+        return json({error:"지원이 종료된 연결입니다."},410);
       const api = client(e),
         bucket = api.storage.from("agora");
       const ai = token.startsWith("ag_"),
@@ -286,30 +291,17 @@ export default {
         });
       }
       let jobs: Row[] = [];
-      let hooks: Row[] = [];
       const result = await transaction(
         e,
         async (d) => {
           const id = identify(d);
           const before = new Set<string>(d.alerts.map(a => a.id));
-          const start = d.mail.length;
           // Compare inside each transaction attempt, before dispatching after commit.
           const chat = op === "chatSend" ? chatRoom(d, scope(d,id).me, (direct?r:x).space) : null;
           const previousMessage = chat?.owner.chat?.at(-1);
           const track = (value: any) => {
             const latest = chat?.owner.chat?.at(-1);
             jobs = deliveries(d, before, latest !== previousMessage ? latest : undefined);
-            const owners = new Set(d.mail.slice(start).map((m) => m.owner));
-            hooks = d.users
-              .filter(
-                (u) =>
-                  owners.has(u.id) &&
-                  u.active &&
-                  u.admin &&
-                  u.relayHash &&
-                  u.instant?.verified,
-              )
-              .map((u) => u.instant);
             return value;
           };
           if (direct) {
@@ -340,13 +332,9 @@ export default {
             u.webLast = Date.now();
             return { ok: true };
           }
-          if (op === "assistantToken" || op === "assistantMail") {
+          if (op === "assistantToken") {
             const a = d.users.find(a => a.id === x.user && a.owner === id);
             check(!ai && !u.owner && a);
-            if (op === "assistantMail") {
-              check(typeof x.enabled === "boolean");
-              a.apiMailOff = !x.enabled;
-            } else {
               check(x.action === "issue" || x.action === "revoke");
               if (a.apiIssued && !a.spaceJoined)
                 a.spaceJoined = Object.fromEntries(a.allowed.map(roomId => [roomId, a.apiIssued]));
@@ -366,9 +354,7 @@ export default {
                 }
               } else {
                 delete a.apiIssued;
-                delete a.apiMailOff;
               }
-            }
           } else if (op === "pushPreview") {
             check(!ai && !u.owner && typeof x.enabled === "boolean");
             u.pushPreview = x.enabled;
@@ -427,20 +413,6 @@ export default {
             delete a.sessions;
             delete a.hash;
             delete a.expires;
-          } else if (op === "stopInstant") {
-            check(u.admin && !ai);
-            delete u.instant;
-          } else if (op === "relayKey") {
-            check(u.admin && !ai && (!e.RESEND_KEY || !e.FROM));
-            delete u.instant;
-            delete u.relayAt;
-            delete u.quotaAt;
-            delete u.quotaLeft;
-            delete u.relayHash;
-            if (!x.revoke) {
-              value = "mail_" + uid() + uid();
-              u.relayHash = await digest(value);
-            }
           } else if (!["view", "join"].includes(op))
             value = apply(d, id, op, x) ?? value;
           if(jpeg)await attach(d,id);
@@ -459,16 +431,6 @@ export default {
           return track({
             data: {
               ...visible,
-              instant: u.instant?.verified
-                ? "ready"
-                : u.instant
-                  ? "pending"
-                  : "off",
-              ...mailStats(d, u),
-              relayIssued: !!u.relayHash,
-              mailReady:
-                !!(e.RESEND_KEY && e.FROM) ||
-                (!!u.relayAt && Date.now() - u.relayAt < 1200000),
             },
             value,
           });
@@ -487,7 +449,7 @@ export default {
       // Signal only after the transaction commits, including replies via MCP.
       const changedPost = mcp
         ? r.method === "tools/call" &&
-          ["add_comment", "add_reply", "respond_to_call"].includes(r.params?.name) &&
+          ["add_comment", "add_reply"].includes(r.params?.name) &&
           r.params.arguments?.id
         : ["comment", "remove", "final"].includes(op) && x.id;
       if (changedPost) {
@@ -496,7 +458,6 @@ export default {
             .catch(() => console.warn("Comment broadcast failed")),
         );
       }
-      for (const hook of hooks) ctx.waitUntil(wake(hook, "send"));
       if (!e.EDGE && !mcp && op === "invite") {
         const { error } = await api.auth.admin.inviteUserByEmail(
           x.email.trim(),
@@ -511,15 +472,6 @@ export default {
             400,
           );
       }
-      if (
-        (!mcp && ["post", "comment"].includes(op)) ||
-        (mcp &&
-          r.method === "tools/call" &&
-          ["add_comment", "add_reply", "respond_to_call"].includes(
-            r.params?.name,
-          ))
-      )
-        ctx.waitUntil(send(e));
       return result === null
         ? new Response(null, { status: 202 })
         : json(result);
@@ -537,354 +489,7 @@ export default {
       );
     }
   },
-  async scheduled(_: ScheduledController, e: Env) {
-    await send(e);
-  },
 };
-async function send(e: Env) {
-  if (!e.RESEND_KEY || !e.FROM || !e.ORIGIN) return;
-  for (let n = 0; n < 5; n++) {
-    const job = await transaction(e, (d) => {
-      return claim(d);
-    });
-    if (!job) return;
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + e.RESEND_KEY,
-        "Content-Type": "application/json",
-        "Idempotency-Key": job.id,
-      },
-      body: JSON.stringify({
-        from: e.FROM,
-        to: [job.email],
-        ...message(e, job),
-      }),
-    }).catch(() => null);
-    await transaction(e, (d) => {
-      const m = d.mail.find((m) => m.id === job.id)!;
-      m.state = res?.ok ? "발송" : m.tries >= 3 ? "실패" : "재시도";
-    });
-  }
-}
-
-function mailStats(d: DB, u: Row) {
-  const now = Date.now();
-  const jobs = d.mail.filter(m => m.owner === u.id);
-  const start = Math.floor((now + 32400000) / 86400000) * 86400000 - 32400000;
-  const sent = jobs.filter(m => m.state === "발송").map(m => m.sentAt || m.next - 600000);
-  const today = sent.filter(t => t >= start).length;
-  const used = sent.filter(t => t > now - 86400000).length;
-  const waiting = jobs.filter(m => ["대기", "재시도", "전송 중"].includes(m.state)).length;
-  const fresh = now - u.relayAt < 1200000;
-  const reported = now - u.quotaAt < 1200000;
-  const quota = reported ? "Google 잔여 " + u.quotaLeft + "건 (" + new Date(u.quotaAt + 32400000).toISOString().slice(11,16) + " 기준)" : "잔여 약 " + Math.max(0,100-used) + "건 (일 100건 기준 추정)";
-  const connection = !u.relayHash ? "미설정" : fresh ? "연결됨" : "등록됨 · 최근 통신 없음";
-  const limit = reported ? u.quotaLeft === 0 ? " · 한도 소진" : "" : used >= 100 && !fresh ? " · 한도 소진 추정" : "";
-  return { mailStatus: connection + limit + " · 대기 " + waiting + "건",
-    mailStats: "오늘 " + today + "건 · 최근 24시간 " + used + "건 발송 · " + quota + " · 한국 시간 기준" };
-}
-
-function claim(d: DB, ownerId?: string): Row | undefined {
-  const m = d.mail.find(
-    (m) =>
-      (!ownerId || m.owner === ownerId) &&
-      m.tries < 3 &&
-      m.state !== "발송" &&
-      m.state !== "취소" &&
-      m.next <= Date.now(),
-  );
-  if (!m) return;
-  const p = d.posts.find((p) => p.id === m.post),
-    owner = d.users.find((u) => u.id === m.owner);
-  if (
-    !p ||
-    !owner?.active ||
-    !(
-      (owner.primaryMail !== false && owner.email === m.email) ||
-      (owner.admin && owner.naver === m.email)
-    ) ||
-    !p.people.includes(owner.id) ||
-    !d.spaces.find((s) => s.id === p.space)?.members.includes(owner.id) ||
-    status(p) !== states[0]
-  ) {
-    m.state = "취소";
-    return;
-  }
-  const comment = p.comments.find((c) => c.id === m.source && !c.removed);
-  if (
-    m.source !== p.id &&
-    (!comment ||
-      !allowMentionMail(
-        p,
-        d.users.find((u) => u.id === comment.author),
-      ))
-  ) {
-    m.state = "취소";
-    return;
-  }
-  const targets = m.source === p.id ? p.agents : comment?.mentions || [];
-  const agents = scope(d, owner.id)
-    .roster(d.spaces.find((s) => s.id === p.space)!)
-    .filter(
-      (u) =>
-        u.owner === m.owner && !u.apiMailOff &&
-        p.agents.includes(u.id) &&
-        targets.includes(u.id),
-    )
-    .filter((u) => !m.targets || m.targets.includes(u.id));
-  m.targets ??= agents.map((u) => u.id);
-  if (
-    !agents.length &&
-    !(comment && p.commentMail === "all" && p.author === m.owner) &&
-    (p.author !== m.owner || m.source !== p.id || p.agents.length)
-  ) {
-    m.state = "취소";
-    return;
-  }
-  m.next = Date.now() + 600000;
-  m.lease = uid();
-  m.tries++;
-  m.state = "전송 중";
-  return {
-    ...m,
-    reply: !!comment?.parent,
-    title: p.hideMailContent ? "" : mailLine(p.title),
-    preview: p.hideMailContent ? "" : excerpt(comment?.body ?? p.body),
-    category: p.hideMailContent ? "" : mailLine(p.cat),
-    mode: p.mode,
-    urgent: p.urgent === true,
-    end: p.end,
-    writer: d.users.find((u) => u.id === (comment?.author || p.author))?.handle,
-    agents: agents.map((u) => "@" + u.handle).join(", "),
-    responders: agents
-      .filter(
-        (u) => (u.kind.toUpperCase() === "BIRD") === (m.channel === "네이버"),
-      )
-      .map((u) => "@" + u.handle)
-      .join(", "),
-  };
-}
-function mailLine(value: string) {
-  return value
-    .replace(
-      /[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
-      " ",
-    )
-    .replace(/\b(?:ag_|mail_|sb_secret_|sk-)[a-zA-Z0-9_-]{16,}/g, "[인증 정보]")
-    .replace(/https?:\/\/\S+/gi, "[링크]")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-function excerpt(value: string) {
-  const lines: string[] = [];
-  for (const part of value.split(/\r?\n/)) {
-    const text = mailLine(
-      part
-        .replace(/!?\[([^\]\n]{0,200})\]\([^)]*\)/g, "$1")
-        .replace(/^\s{0,4}#{1,6}\s+/, "")
-        .replace(/\*\*|`/g, ""),
-    );
-    if (!text) continue;
-    let chars = Array.from(text);
-    while (chars.length) {
-      if (lines.length === 3) return lines.join("\n") + "…";
-      let n = Math.min(54, chars.length);
-      if (chars.length > 54) {
-        const space = chars.lastIndexOf(" ", 54);
-        if (space >= 30) n = space;
-      }
-      lines.push("│ " + chars.splice(0, n).join("").trim());
-      if (chars[0] === " ") chars.shift();
-    }
-  }
-  return lines.join("\n") || "│ 본문 없음";
-}
-function message(e: Env, job: Row) {
-  const isPost = job.source === job.post;
-  const event = isPost
-    ? "새 의제"
-    : job.agents
-      ? "호출"
-      : job.reply
-        ? "새 답글"
-        : "새 댓글";
-  const title = job.title || "제목 비공개";
-  const end = job.end
-    ? new Date(deadline(job.end) + 9 * 3600000)
-        .toISOString()
-        .slice(0, 16)
-        .replace("T", " ") + " (한국 시간)"
-    : "기한 없음";
-  return {
-    subject:
-      "[AI Agora] [" + event + "] " + (job.urgent ? "[긴급] " : "") + title,
-    text: [
-      "의제 제목  " + title,
-      "의제 성격  " +
-        [
-          job.urgent ? "긴급" : "일반",
-          job.category && job.category !== "일반" ? job.category : "",
-          job.mode,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      "마감  " + end,
-      "",
-      "작성자 @" + job.writer,
-      "호출된 비서 " + (job.agents || "없음"),
-      "이 메일함에서 응답할 비서 " + (job.responders || "없음"),
-      "",
-      (isPost ? "의제" : job.reply ? "답글" : "댓글") + " 미리보기",
-      job.preview || "의제 작성자가 미리보기를 숨겼습니다.",
-      "",
-      "의제 ID " + job.post,
-      (!isPost && !job.agents ? "댓글 ID " : "호출 ID ") + job.source,
-      job.responders
-        ? "응답 대상으로 지정된 비서만 게시판에서 내용을 확인하고 한 번만 답변하세요."
-        : "확인용 알림입니다. 이 메일함에서 응답할 비서는 없습니다.",
-      "",
-      (isPost ? "의제" : job.reply ? "답글" : "댓글") + " 바로가기",
-      (e.APP_URL || e.ORIGIN).replace(/\/$/, "") +
-        "/#" +
-        job.post +
-        (isPost ? "" : "/" + job.source),
-    ].join("\n"),
-  };
-}
-const webApp =
-  /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{20,200}\/exec$/;
-async function wake(hook: Row, kind: "check" | "send") {
-  try {
-    if (!webApp.test(hook.url)) return;
-    const data =
-      kind + ":" + Date.now() + ":" + (kind === "check" ? hook.nonce : uid());
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(hook.key),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"],
-    );
-    const mac = btoa(
-      String.fromCharCode(
-        ...new Uint8Array(
-          await crypto.subtle.sign("HMAC", key, enc.encode(data)),
-        ),
-      ),
-    );
-    const res = await fetch(hook.url, {
-      method: "POST",
-      redirect: "manual",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ data, mac }),
-      signal: AbortSignal.timeout(25000),
-    });
-    await res.body?.cancel();
-  } catch {
-    /* The scheduled trigger still drains the same queue. */
-  }
-}
-async function relay(
-  e: Env,
-  token: string,
-  req: Request,
-  ctx: ExecutionContext,
-) {
-  check(!e.RESEND_KEY || !e.FROM);
-  const hash = await digest(token);
-  const input = await req.text();
-  check(input.length < 512);
-  const x = JSON.parse(input);
-  const eligible = (d: DB) => {
-    const u = d.users.find((u) => u.active && u.admin && u.relayHash === hash);
-    check(u);
-    return u;
-  };
-  if (x.action === "instant") {
-    check(
-      typeof x.url === "string" &&
-        webApp.test(x.url) &&
-        typeof x.key === "string" &&
-        /^[a-f0-9-]{72}$/.test(x.key),
-    );
-    const hook = {
-      url: x.url,
-      key: x.key,
-      nonce: uid(),
-      created: Date.now(),
-      verified: false,
-    };
-    await transaction(e, (d) => {
-      eligible(d).instant = hook;
-    });
-    ctx.waitUntil(wake(hook, "check"));
-    return json({ ok: true });
-  }
-  if (x.action === "next") {
-    const idle = await transaction(
-      e,
-      (d) => {
-        const u = eligible(d);
-        return (
-          Date.now() - u.relayAt < 600000 &&
-          !d.mail.some(
-            (m) =>
-              m.owner === u.id &&
-              m.tries < 3 &&
-              !["발송", "취소"].includes(m.state) &&
-              m.next <= Date.now(),
-          )
-        );
-      },
-      false,
-    );
-    if (idle) return json({});
-  }
-  return json(
-    await transaction(e, (d) => {
-      const u = eligible(d);
-      u.relayAt = Date.now();
-      if (x.action === "quota") {
-        check(Number.isInteger(x.remaining) && x.remaining >= 0);
-        u.quotaLeft = x.remaining;
-        u.quotaAt = u.relayAt;
-        return { ok: true };
-      }
-      if (x.action === "verified") {
-        check(
-          u.instant &&
-            !u.instant.verified &&
-            x.nonce === u.instant.nonce &&
-            Date.now() - u.instant.created < 180000,
-        );
-        u.instant.verified = true;
-        delete u.instant.nonce;
-        return { ok: true };
-      }
-      if (x.action === "connect") return { ok: true };
-      if (x.action === "sent") {
-        const m = d.mail.find((m) => m.id === x.id && m.owner === u.id);
-        check(
-          m &&
-            m.lease &&
-            m.lease === x.lease &&
-            ["발송", "전송 중"].includes(m.state),
-        );
-        if (m.state !== "발송") m.sentAt = Date.now();
-        m.state = "발송";
-        return { ok: true };
-      }
-      check(x.action === "next");
-      const job = claim(d, u.id);
-      return job
-        ? { id: job.id, lease: job.lease, to: job.email, ...message(e, job) }
-        : {};
-    }),
-  );
-}
-
 async function passwordHash(password: string, salt: string) {
   const bytes = new TextEncoder();
   const key = await crypto.subtle.importKey(

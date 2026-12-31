@@ -162,6 +162,5 @@ export function seed() {
         time: updated,
       });
   });
-  d.mail = [];
   return d;
 }

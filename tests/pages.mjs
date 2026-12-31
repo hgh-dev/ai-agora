@@ -127,7 +127,6 @@ try {
         a.apiHash = x.action === "issue" ? "fakeHash" : undefined;
         return route.fulfill({json:{data:view(db,"owner"),value:a.apiHash ? "mock-secret-only" : undefined}});
       }
-      if (op === "assistantMail") db.users.find(u=>u.id===x.user).apiMailOff = !x.enabled;
       if (op === "credentials") {
         assert.equal(x.user, bot);
         assert.equal(x.username, "Gwangho_DOTS");
@@ -200,9 +199,7 @@ try {
     post, source, owner:"owner", channel:"Gmail", state:["발송","대기","실패"][i],
   }));
   await p.goto(url + "#" + post);
-  await p.getByText("Gmail 발송", {exact:true}).waitFor();
-  assert.equal(await p.locator(".comment").getByText("Gmail 발송", {exact:true}).count(), 0);
-  await p.locator("#comment-" + parent).getByText("Gmail 발송 미연결", {exact:true}).waitFor();
+  assert.equal(await p.getByText(/Gmail 발송|메일 대기/).count(),0);
   for (const [type,source] of [["댓글",parent],["멘션",child]]) {
     await p.evaluate(() => window.scrollTo(0,0));
     await p.locator("button.bell").click();
@@ -242,7 +239,6 @@ try {
     await p.locator("#comment-" + comment.id).getByRole("button", {name:"내용 복사",exact:true}).click();
     await p.waitForFunction(async text => await navigator.clipboard.readText() === text, comment.body);
   }
-  await p.locator("#comment-" + child).getByText("Gmail 실패", {exact:true}).waitFor();
   await p.goto(url);
   await p.reload();
   const assistant = db.users.find(u => u.id === bot);
@@ -269,8 +265,7 @@ try {
   await p.getByText("API 사용 지침 복사 (토큰 제외)",{exact:true}).click();
   await p.waitForFunction(async()=> (await navigator.clipboard.readText()).includes("/api/assistant"));
   assert.ok(!(await p.evaluate(()=>navigator.clipboard.readText())).includes("mock-secret-only"));
-  await p.getByLabel("이 비서 호출 메일 받기").uncheck();
-  await p.getByText("API · 호출 메일 꺼짐",{exact:false}).waitFor();
+  assert.equal(await p.getByLabel("이 비서 호출 메일 받기").count(),0);
   await p.keyboard.press("Escape");
   await side.click();
   assert.equal(await secret.count(),0);

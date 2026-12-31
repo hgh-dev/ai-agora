@@ -135,7 +135,6 @@ export async function api(op: string, x: Row = {}, file?: File): Promise<any> {
       m.photoUntil=Date.now()+604800000;
       localStorage["preview-"+m.id]=x.jpeg;
     }
-    d.mail = [];
     if (op !== "view") localStorage.agora = JSON.stringify(d);
     return { data: view(d, "me"), value };
   }

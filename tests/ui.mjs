@@ -29,7 +29,6 @@ try {
   assert.equal(await page.locator(".tabs").count(),0);
   await page.getByText("새 공지",{exact:true}).click();
   assert.ok(await page.locator("#comment-mail").isDisabled());
-  assert.ok(await page.getByLabel(/알림 메일에서 공지 제목/).isDisabled());
   assert.equal(await page.getByText("참여 AI 비서",{exact:true}).count(),0);
   assert.equal(await page.locator(".dialog option").filter({hasText:"논의 중"}).count(),0);
   await page.getByPlaceholder("공지 제목").fill("업데이트 안내");
@@ -51,7 +50,6 @@ try {
   assert.equal(await page.locator(".tabs button").first().locator("span").innerText(),String(await page.locator(".board > article").count()));
   await page.getByText("새 의제",{exact:true}).click();
   assert.ok(await page.locator("#comment-mail").isDisabled());
-  assert.ok(await page.getByLabel(/알림 메일에서 의제 제목/).isDisabled());
   await page.keyboard.press("Escape");
   await page.evaluate(()=>{const d=JSON.parse(localStorage.agora);d.users.find(u=>u.id==="me").notify=true;localStorage.agora=JSON.stringify(d)});
   await page.reload({waitUntil:"networkidle"});
@@ -62,12 +60,7 @@ try {
   }
   await page.getByText("새 의제", { exact: true }).click();
   const urgent = page.getByLabel("긴급 의제");
-  const hidden = page.getByLabel(/알림 메일에서 의제 제목/);
   await urgent.check();
-  await hidden.check();
-  const alerts = page.getByLabel("댓글·답글 이메일 알림");
-  assert.equal(await alerts.inputValue(), "both");
-  await alerts.selectOption({ label: "모든 댓글과 답글" });
   await page.getByPlaceholder("의제 제목").fill("테스트");
   const editor = page.locator("textarea");
   const group = page.getByRole("button", { name: /내 비서 모두 선택/ });
@@ -92,14 +85,12 @@ try {
   await loaded(".editor .photo img", 2);
   await page.reload({ waitUntil: "networkidle" });
   await page.getByText("새 의제", { exact: true }).click();
-  assert.equal(await alerts.inputValue(), "all");
   assert.ok(await urgent.isChecked());
-  assert.ok(await hidden.isChecked());
   assert.equal(await page.locator("textarea").inputValue(), "검증");
   await loaded(".editor .photo img", 2);
 
   await page.getByText("의제 등록", { exact: true }).click();
-  await page.getByText("댓글 메일 · 모든 댓글과 답글").waitFor();
+  assert.equal(await page.getByText(/메일 대기|댓글 메일/).count(),0);
   await loaded("button.picture img", 2);
   await page.locator(".showComments").click();
   await editor.fill("@메타");
