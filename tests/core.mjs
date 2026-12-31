@@ -370,3 +370,24 @@ test("가족 의제 댓글 4건 개별 및 일괄 확인 후 다른 비서와 AP
   assert.deepEqual(unread(b),other);
   assert.deepEqual(agent.apiDone,done);
 });
+
+test("새 API 비서의 기존 의제 열람은 주인의 참여 범위와 허용 공간으로 제한",()=>{
+  const {d,id,space}=setup();
+  d.posts[0].time-=1000;
+  apply(d,"a","comment",{id,body:"기존 댓글",key:"old"});
+  const agent=apply(d,"a","agent",{kind:"MUSE",name:"Muse",role:"기획",active:true,allowed:[space]});
+  const u=d.users.find(a=>a.id===agent);
+  u.apiHash="test";
+  const call=(op,x={})=>assistant(d,agent,{op,...x},"");
+  assert.equal(call("list",{space}).agendas.find(p=>p.agenda===id).read_only,true);
+  assert.equal(call("agenda",{id}).comments[0].body,"기존 댓글");
+  assert.equal(call("updates").has_updates,false);
+  assert.throws(()=>call("comment",{id,key:"old",body:"응답"}));
+  assert.throws(()=>call("ack",{ids:[id]}));
+  u.allowed=[];
+  assert.equal(call("list").agendas.length,0);
+  assert.throws(()=>call("agenda",{id}));
+  u.allowed=[space];
+  d.posts[0].people=["b"];
+  assert.throws(()=>call("agenda",{id}));
+});

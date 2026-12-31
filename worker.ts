@@ -348,6 +348,8 @@ export default {
               a.apiMailOff = !x.enabled;
             } else {
               check(x.action === "issue" || x.action === "revoke");
+              if (a.apiIssued && !a.spaceJoined)
+                a.spaceJoined = Object.fromEntries(a.allowed.map(roomId => [roomId, a.apiIssued]));
               delete a.apiHash;
               delete a.apiLast;
               if (x.action === "issue") {

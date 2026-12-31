@@ -78,7 +78,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   }
   const participating = new Set(joined);
   const posts = d.posts.filter(p => participating.has(p) ||
-    (p.notice && !p.repealed && p.people.includes(me.owner) && spaces.some(s => s.id === p.space)));
+    ((p.notice ? !p.repealed : ((op === "list" || op === "agenda") && p.time < (me.spaceJoined?.[p.space] ?? me.apiIssued ?? 0))) && p.people.includes(me.owner) && spaces.some(s => s.id === p.space)));
   const eventId = (p: Row) => p.notice && p.noticeRevision || p.id;
   const done = new Set<string>([...(me.apiDone || []), ...Object.keys(me.decisions || {})]);
   const url = (p: Row, r: Row) =>
@@ -97,6 +97,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
     agenda: p.id,
     title: p.title,
     notice: !!p.notice,
+    ...(!p.notice && !participating.has(p) ? {read_only:true} : {}),
     ...(p.notice ? {notice_status:p.repealed?"폐지":"현행", repealed:!!p.repealed,
       revision:eventId(p), modified_at:p.edited || p.time, read_only:!participating.has(p)} : {}),
     status: status(p),
@@ -196,7 +197,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   if (op === "agenda") {
     const offset = input.offset ?? 0;
     check(Number.isSafeInteger(offset) && offset >= 0);
-    const rows = !participating.has(p) ? [] : p.comments.filter((c) => !c.removed);
+    const rows = p.notice && !participating.has(p) ? [] : p.comments.filter((c) => !c.removed);
     const detail = (r: Row) => ({
       ...describe(p, r),
       body: r.body,

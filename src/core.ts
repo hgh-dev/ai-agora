@@ -456,6 +456,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       a = { owner: id, id: uid(), handle, kind, stars: [], seen: {} };
       d.users.push(a);
     }
+    const previousSpaces = new Set(a.allowed || []);
     Object.assign(a, {
       name: str(x.name),
       role: str(x.role, 240),
@@ -470,6 +471,9 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         spaces.map((s) => s.id),
       ),
     });
+    a.spaceJoined = Object.fromEntries(a.allowed.map(roomId => [
+      roomId, previousSpaces.has(roomId) ? (a.spaceJoined?.[roomId] ?? a.apiIssued ?? 0) : now,
+    ]));
     if (!a.active) {
       delete a.hash;
       delete a.sessions;
