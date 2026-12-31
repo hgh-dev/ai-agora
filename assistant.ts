@@ -95,6 +95,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   const meta = (p: Row) => ({
     ...info(spaces.find(s=>s.id===p.space)!),
     agenda: p.id,
+    board_number: p.boardNo,
     title: p.title,
     notice: !!p.notice,
     ...(!p.notice && !participating.has(p) ? {read_only:true} : {}),

@@ -391,3 +391,25 @@ test("새 API 비서의 기존 의제 열람은 주인의 참여 범위와 허�
   d.posts[0].people=["b"];
   assert.throws(()=>call("agenda",{id}));
 });
+
+test("공간·게시판별 글 번호, 이전 글 복원과 삭제 후 번호 유지",()=>{
+  const {d,id,x,a}=setup();
+  const no=i=>view(d,"a").posts.find(p=>p.id===i).boardNo;
+  delete d.posts[0].boardNo;
+  delete d.spaces.find(s=>s.id===x.space).lastAgendaNo;
+  assert.equal(no(id),1);
+  const post=opts=>apply(d,"a","post",{...x,...opts});
+  const n=post({notice:true}), second=post({});
+  assert.equal(no(n),1);
+  assert.equal(no(second),2);
+  post({id,title:"수정"});
+  assert.equal(no(id),1);
+  apply(d,"a","delete",{id:second});
+  assert.equal(no(post({})),3);
+  post({id,notice:true});
+  assert.equal(no(id),2);
+  const space=d.spaces.find(s=>s.private && s.owner==="a").id;
+  assert.equal(no(post({space,agents:[],people:[],body:"개인"})),1);
+  d.users.find(u=>u.id===a).apiHash="test";
+  assert.equal(assistant(d,a,{op:"agenda",id},"").board_number,2);
+});

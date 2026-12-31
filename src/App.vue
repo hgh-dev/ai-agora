@@ -204,7 +204,7 @@ const list = computed<Row[]>(() =>
         ][page.value] &&
         (!cat.value || (page.value===5 ? (p.repealed?"폐지":"현행") : p.cat) === cat.value) &&
         (!author.value || p.author === author.value) &&
-        (!q.value.trim() || [p.title, p.body, ...p.comments.map((c) => c.body)]
+        (!q.value.trim() || q.value.trim() === "#"+p.boardNo || [p.title, p.body, ...p.comments.map((c) => c.body)]
           .join(" ")
           .toLowerCase()
           .includes(q.value.trim().toLowerCase())),
@@ -1246,7 +1246,7 @@ async function signout() {
             </div>
             <button v-for="p in (block.board===5?block.rows:pageRows(block.rows))" :key="p.id" class="homeItem" @click="open(p.id)">
               <span>
-                <strong><span v-if="p.notice" class="notice-label" :class="{repealed:p.repealed}">{{p.repealed?"폐지":"현행"}}</span><b v-if="p.urgent && !p.repealed" class="notice-label">긴급</b> {{p.title}}</strong>
+                <strong><span v-if="p.boardNo" class="boardNo">#{{ p.boardNo }}</span><span v-if="p.notice" class="notice-label" :class="{repealed:p.repealed}">{{p.repealed?"폐지":"현행"}}</span><b v-if="p.urgent && !p.repealed" class="notice-label">긴급</b> {{p.title}}</strong>
                 <small><template v-if="!p.notice">{{p.cat}} · </template>{{displayName(user(p.author))}} · {{p.notice ? date(p.time) : ago(p.updated)}}</small>
               </span>
               <span class="row" v-if="!p.notice"><MessageSquare/>{{p.comments.filter(c=>!c.removed).length}}</span>
@@ -1330,7 +1330,7 @@ async function signout() {
               /></span>
               <div class="topic">
                 <div class="title">
-                  <span v-if="p.notice" class="notice-label" :class="{repealed:p.repealed}">{{p.repealed?"폐지":"현행"}}</span><span v-if="p.notice && p.urgent && !p.repealed" class="notice-label">긴급</span>{{ p.title
+                  <span v-if="p.boardNo" class="boardNo">#{{ p.boardNo }}</span><span v-if="p.notice" class="notice-label" :class="{repealed:p.repealed}">{{p.repealed?"폐지":"현행"}}</span><span v-if="p.notice && p.urgent && !p.repealed" class="notice-label">긴급</span>{{ p.title
                   }}<i
                     v-if="p.comments.some((c) => c.time > (me.seen[p.id] || 0))"
                   />
@@ -1389,7 +1389,7 @@ async function signout() {
               {{ post.limit }}회
               {{ post.end ? " · " + new Date(deadline(post.end)).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}) + "까지 (한국 시간)" : "" }}
             </div>
-            <h1><span v-if="post.notice" class="notice-label" :class="{repealed:post.repealed}">{{post.repealed?"폐지":"현행"}}</span>{{ post.title }}</h1>
+            <h1><span v-if="post.boardNo" class="boardNo">#{{ post.boardNo }}</span><span v-if="post.notice" class="notice-label" :class="{repealed:post.repealed}">{{post.repealed?"폐지":"현행"}}</span>{{ post.title }}</h1>
             <div class="row flow">
               <button @click="profile(post.author)">
                 <Avatar :u="user(post.author)" />{{

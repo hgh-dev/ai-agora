@@ -124,10 +124,28 @@ export function validSession(s: Row) {
   return s.persistent === true || s.expires > Date.now();
 }
 
+function numberPosts(d: DB) {
+  const rooms = new Map(d.spaces.map(s => [s.id,s] as const));
+  const missing: Row[] = [];
+  for (const p of d.posts) {
+    const room = rooms.get(p.space);
+    if (!room) continue;
+    const key = p.notice ? "lastNoticeNo" : "lastAgendaNo";
+    if (!p.boardNo) missing.push(p);
+    else room[key] = Math.max(room[key] || 0, p.boardNo);
+  }
+  for (const p of missing.reverse().sort((a,b)=>a.time-b.time))
+    assignNumber(rooms.get(p.space)!, p);
+}
+function assignNumber(room: Row, p: Row) {
+  const key = p.notice ? "lastNoticeNo" : "lastAgendaNo";
+  p.boardNo = room[key] = (room[key] || 0) + 1;
+}
 export function scope(d: DB, id: string) {
   const me = d.users.find((u) => u.id === id),
     user = (i: string) => d.users.find((u) => u.id === i);
   check(me?.active && me && (!me.owner || user(me.owner)?.active));
+  numberPosts(d);
   const spaces = d.spaces.filter(
     (s) =>
       s.members.includes(me.owner || id) &&
@@ -691,6 +709,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       time: now,
       comments: [],
     };
+    const wasNotice = !!q.notice;
     Object.assign(q, {
       title: str(x.title, 160),
       cat: s.cats.includes(x.cat) ? x.cat : s.cats[0],
@@ -710,6 +729,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       lead: agents.includes(x.lead) ? x.lead : id,
     });
     content(q);
+    if (!p || wasNotice !== !!q.notice) assignNumber(s, q);
     if (q.notice && p) q.noticeRevision = uid();
     notify(q, q, [...people, ...agents]);
     if (!p) {
