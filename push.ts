@@ -32,19 +32,29 @@ export function subscribe(u: Row, x: Row) {
   u.devices = others;
 }
 
-export function deliveries(d: DB, before: Set<string>) {
+export function deliveries(d: DB, before: Set<string>, message?: Row) {
   const recipients = new Set(d.alerts.filter(a => !a.read && !before.has(a.id)).map(a => a.to));
+  if (message) for (const id of message.to) if (id !== message.author) recipients.add(id);
   return d.users.flatMap(u => {
     if (!u.active || u.owner || !u.devices?.length || !recipients.has(u.id)) return [];
-    const unread = scope(d, u.id).alerts.filter(a => !a.read);
-    if (!unread.some(a => !before.has(a.id))) return [];
-    return u.devices.map(device => ({device, count:unread.length, vapid:u.vapid, owner:u.id}));
+    const {alerts,spaces} = scope(d,u.id);
+    const unread = alerts.filter(a => !a.read);
+    const freshChat = message && message.author !== u.id && message.to.includes(u.id) &&
+      spaces.some(s => s.private ? !message.space && s.owner===u.id : s.id===message.space);
+    if (!freshChat && !unread.some(a => !before.has(a.id))) return [];
+    let count = unread.length;
+    for (const s of spaces) {
+      const owner = d.users.find(person => person.id === s.owner);
+      for (const m of owner?.chat || [])
+        if (m.space === (s.private ? undefined : s.id) && m.to.includes(u.id) && !m.read.includes(u.id)) count++;
+    }
+    return u.devices.map(device => ({device, count, vapid:u.vapid, owner:u.id}));
   });
 }
 
 export async function deliver(job: Row) {
   const payload = await buildPushPayload(
-    { data: JSON.stringify({count:job.count}), options:{ttl:600} },
+    { data: JSON.stringify({count:job.count}), options:{ttl:600,urgency:"high"} },
     job.device, {...job.vapid, subject:"https://hgh-dev.github.io/ai-agora/"},
   );
   const response = await fetch(job.device.endpoint, {...payload, redirect:"error"});

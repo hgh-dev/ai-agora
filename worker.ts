@@ -293,8 +293,12 @@ export default {
           const id = identify(d);
           const before = new Set<string>(d.alerts.map(a => a.id));
           const start = d.mail.length;
+          // Compare inside each transaction attempt, before dispatching after commit.
+          const chat = op === "chatSend" ? chatRoom(d, scope(d,id).me, (direct?r:x).space) : null;
+          const previousMessage = chat?.owner.chat?.at(-1);
           const track = (value: any) => {
-            jobs = deliveries(d, before);
+            const latest = chat?.owner.chat?.at(-1);
+            jobs = deliveries(d, before, latest !== previousMessage ? latest : undefined);
             const owners = new Set(d.mail.slice(start).map((m) => m.owner));
             hooks = d.users
               .filter(
@@ -313,7 +317,7 @@ export default {
             const previous=jpeg && chatRoom(d,scope(d,id).me,(direct?r:x).space).messages.length;
             const result = assistant(d,id,r,e.APP_URL || e.ORIGIN + "/");
             if(jpeg && chatRoom(d,scope(d,id).me,(direct?r:x).space).messages.length>previous) await attach(d,id);
-            return op === "comment" ? track(result) : result;
+            return op === "comment" || op === "chatSend" ? track(result) : result;
           }
           if (mcp) {
             if (r.method?.startsWith("notifications/")) return null;
