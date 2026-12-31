@@ -590,15 +590,24 @@ watch(() => post.value?.id, (id, _, cleanup) => {
 async function run(op = "view", x: Row = {}, done?: (v: any) => void) {
   if (busy.value) return;
   if (!online.value) return msg("오프라인입니다. 연결 후 다시 시도하세요.");
-  revision++;
-  busy.value = true;
+  // Refreshing an existing view must never lock read actions or undo a later write.
+  const background = op === "view" && !!data.value;
+  const actor = data.value?.me.id;
+  const start = ++revision;
+  if (!background) busy.value = true;
   try {
     const res = await api(op, x);
+    if (background && (actor !== data.value?.me.id || actor !== res.data.me.id)) return;
+    if (background && start !== revision) {
+      done?.(res.value);
+      return;
+    }
     data.value = res.data;
 
     stage.value = "";
     done?.(res.value);
   } catch (e: any) {
+    if(background && start !== revision)return;
     if(e.expired){close();data.value=undefined;agentLogin.value=true;token.value="";reply.value={body:"",files:[]};focus.value="";}
     if (!data.value) {
       stage.value = e.message === "회원 등록" ? "회원 등록" : "로그인";
@@ -608,7 +617,7 @@ async function run(op = "view", x: Row = {}, done?: (v: any) => void) {
       }
     } else msg(e.message);
   } finally {
-    busy.value = false;
+    if (!background) { revision++; busy.value = false; }
   }
 }
 function followPush(path:string) {

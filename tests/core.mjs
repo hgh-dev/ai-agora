@@ -354,3 +354,19 @@ test("단톡방 멘션은 해당 방의 지정된 참여자에게만 표시",()=
  assert.equal(view(d,b).sharedChats[0].rows[0].mentioned,false);
  assert.equal(view(d,a).sharedChats[0].rows[0].mentioned,true);
 });
+
+test("가족 의제 댓글 4건 개별 및 일괄 확인 후 다른 비서와 API 처리 상태 유지",()=>{
+  const {d,id,a,b}=setup();
+  apply(d,a,"alert",{});
+  for(let i=0;i<4;i++)apply(d,"a","comment",{id,key:"family-"+i,body:"댓글 "+i});
+  const unread=u=>inboxModel(view(structuredClone(d),u)).tabs[0];
+  const other=unread(b),agent=d.users.find(u=>u.id===a);
+  const done=structuredClone(agent.apiDone);
+  assert.equal(unread(a).length,4);
+  apply(d,a,"alert",{id,source:unread(a)[0].source,result:"read"});
+  assert.equal(unread(a).length,3);
+  apply(d,a,"alert",{});
+  assert.equal(unread(a).length,0);
+  assert.deepEqual(unread(b),other);
+  assert.deepEqual(agent.apiDone,done);
+});
