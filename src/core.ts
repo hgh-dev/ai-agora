@@ -217,7 +217,7 @@ export function view(d: DB, id: string) {
   const chats=spaces.map(room=>{
     const {members,messages}=chatRoom(d,me,room.id);
     const rows=messages.filter(m=>m.to.includes(id)).map(m=>({
-      pdf:m.pdf, photoUntil:m.photoUntil, id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
+      deleted:m.deleted, pdf:m.pdf, photoUntil:m.photoUntil, id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
       unread:!m.read.includes(id), mentions:m.mentions||[], mentioned:!!m.mentions?.includes(id),
       remaining:m.to.filter(i=>members.includes(i) && !m.read.includes(i)).length
     }));
@@ -346,8 +346,14 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     if(op==="chatDelete"){
       const index=messages.findIndex(m=>m.id===x.id && m.author===id);
       check(index>=0,"본인이 보낸 메시지만 삭제할 수 있습니다.");
-      owner.chat=owner.chat.filter(m=>m.id!==x.id);
-      for(const m of messages)if(m.parent===x.id)m.parent=null;
+      const message=messages[index];
+      message.deleted=true;
+      message.body="삭제된 메시지입니다";
+      message.parent=null;
+      message.mentions=[];
+      message.read=[...message.to];
+      delete message.photoUntil;
+      delete message.pdf;
       return;
     }
     if(op==="chatRead"){
@@ -357,7 +363,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         if(visible.has(m.id) && m.to.includes(id) && !m.read.includes(id)) m.read.push(id);
       return;
     }
-    check(!x.parent || messages.some(m=>m.id===x.parent && m.to.includes(id)));
+    check(!x.parent || messages.some(m=>m.id===x.parent && !m.deleted && m.to.includes(id)));
     const file=x.pdf && d.files.find(f=>f.id===x.pdf && f.owner===id && !f.source && f.pdfParts && f.pages && f.draftUntil>now);
     check(!x.pdf || (file && !me.owner && !x.jpeg),"PDF를 다시 첨부하세요.");
     const body=str(x.body,2000,!!x.jpeg || !!file);

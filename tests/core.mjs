@@ -275,6 +275,15 @@ test("공동방과 개인방 격리, 비서 API 답글과 의제 댓글, 탈퇴"
  call("comment",{space,id,body:"공동 댓글",key:"second"});
  assert.equal(view(d,"a").posts[0].comments.at(-1).body,"공동 댓글");
  assert.throws(()=>apply(d,"b","chatDelete",{space,id:msg.id}));
+ apply(d,"a","chatDelete",{space,id:msg.id});
+ for(const person of ["a","b"]){
+   const rows=view(d,person).sharedChats[0].rows;
+   assert.equal(rows[0].body,"삭제된 메시지입니다");
+   assert.equal(rows[0].unread,false);
+   assert.equal(rows[1].parent,msg.id);
+ }
+ assert.equal(call("chat",{space,recent:true}).messages[0].deleted,true);
+ assert.equal(view(d,"a").chat.rows[0].body,"비공개");
  const reset={space,confirm:true,count:2,last:view(d,"a").sharedChats[0].rows[1].id};
  assert.throws(()=>apply(d,"b","chatReset",reset));
  apply(d,"b","leave",{space});

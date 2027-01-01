@@ -183,7 +183,7 @@ async function copyText() {
 }
 function ask(m: Row) {
   stopHold();
-  if (removal.value?.open) return;
+  if (m.deleted || removal.value?.open) return;
   mode.value = "menu";
   copyError.value = false;
   selected.value = m;
@@ -204,8 +204,8 @@ function removeMessage() {
   runChat("chatDelete", { id: selected.value.id }, () => removal.value?.close());
 }
 watch(byId, (map) => {
-  if (target.value && !map.has(target.value.id)) target.value = undefined;
-  if (selected.value && !map.has(selected.value.id)) removal.value?.close();
+  if (target.value && (!map.has(target.value.id) || map.get(target.value.id)?.deleted)) target.value = undefined;
+  if (selected.value && (!map.has(selected.value.id) || map.get(selected.value.id)?.deleted)) removal.value?.close();
 });
 onUnmounted(stopHold);
 function reply(m: Row) {
@@ -370,7 +370,7 @@ watch(
           <div class="col">
             <strong v-if="m.author !== me">{{ displayName(user(m.author)) }}</strong>
             <div
-              class="bubble"
+              class="bubble" :class="{ deleted: m.deleted }"
               @pointerdown="press($event, m)"
               @pointermove="move"
               @pointerup="stopHold"
@@ -385,7 +385,7 @@ watch(
                   }
                 }
               "
-              tabindex="0"
+              :tabindex="m.deleted ? -1 : 0"
               @keydown.enter.self="ask(m)"
               @keydown.delete.self="ask(m)"
             >
@@ -542,23 +542,12 @@ watch(
         <button
           v-if="selected?.author === me"
           class="danger"
-          @click="mode = 'delete'"
+           :disabled="blocked" @click="removeMessage"
         >
-          <Trash2 />삭제
+          <Trash2 />메시지 삭제
         </button>
         <button @click="removal?.close()">취소</button>
       </div>
-      <template v-else>
-        <strong>메시지를 삭제할까요?</strong>
-        <p>
-          모든 참여자의 대화에서 사라집니다.
-          <span v-if="selected?.photoUntil || selected?.pdf"
-            >첨부파일도 서버에서 삭제됩니다. </span
-          >삭제 후에는 복구할 수 없습니다.
-        </p>
-        <button autofocus @click="removal?.close()">취소</button>
-        <button :disabled="blocked" @click="removeMessage">삭제</button>
-      </template>
     </dialog>
   </section>
 </template>
@@ -805,4 +794,5 @@ form button,
   .chatHeaderActions {grid-area:1 / 2}
   .people .memberButton {grid-area:2 / 1 / 3 / -1;justify-self:center;max-width:100%}
 }
+.bubble.deleted { color:#62656b; cursor:default; }
 </style>
