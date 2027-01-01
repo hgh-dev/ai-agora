@@ -330,7 +330,7 @@ watch(
       <span class="faces">
         <Avatar :shared="chat.shared" v-for="id in chat.members" :key="id" :u="user(id)" />
       </span></button>
-      <div class="chatActions">
+      <div class="chatHeaderActions">
       <button aria-label="단톡방 메뉴" @click="options">
         <EllipsisVertical />
       </button>
@@ -715,8 +715,8 @@ form button {
 .people .memberButton{display:flex;align-items:center;justify-content:center;padding-inline:0;width:auto;min-width:0;flex:0 1 auto;max-width:clamp(50px,calc(100% - 250px),45%);color:#182635}
 .memberButton .faces{min-width:0;margin:0;justify-content:center;flex-wrap:wrap;align-content:flex-start;height:32px;row-gap:8px}
 .memberButton .faces :deep(.avatar){flex:none;margin-inline:-2px}
-.chatActions{flex:1 1 0;min-width:0;display:flex;justify-content:flex-end;gap:7px}
-.chatActions button{color:#182635}
+.chatHeaderActions{flex:1 1 0;min-width:0;display:flex;justify-content:flex-end;gap:7px}
+.chatHeaderActions button{color:#182635}
 
 .removeBox{max-height:75dvh;color:var(--ink);overflow:auto}
 .removeBox .participants button,.mentionChoices button{width:100%;display:flex;justify-content:flex-start;gap:10px;padding:10px;overflow-wrap:anywhere}
