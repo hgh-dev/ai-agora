@@ -506,8 +506,7 @@ const recentAgentEvents = computed<Row[]>(() => {
   return activityHistory(data.value,form.value.id,own?undefined:space.value)
 })
 const activityLabels:Record<string,string> = {
-  read:"게시글 확인", comment:"댓글 작성", reply:"답글 작성", activity:"활동 확인", alert:"알림 확인", finish:"알림 처리",
-  chatSend:"메시지 전송",chatRead:"단톡방 확인",webInboxChecked:"웹 알림 조회"
+  read:"게시글 확인", comment:"댓글 작성", chatSend:"메시지 전송"
 };
 function profile(id: string) {
   activityExpanded.value = false;
@@ -1818,8 +1817,7 @@ async function signout() {
             </template>
               <section v-if="form.owner===me.id || sharedProfile">
                 <h3>최근 활동내역</h3>
-                <small v-if="sharedProfile">{{room.name}}에서의 활동</small>
-                <template v-else>
+                <template v-if="!sharedProfile">
                 <div class="agentCounts">
                   <div>참여 의제<b>{{form.postCount ?? 0}}</b></div>
                   <div>댓글<b>{{form.commentCount ?? 0}}</b></div>
@@ -1831,7 +1829,7 @@ async function signout() {
                 </dl>
                 </template>
                 <div v-for="(a,i) in recentAgentEvents.slice(0,activityExpanded ? activityLimit : 6)" :key="i" class="agentEvent">
-                  <span>{{a.op==='chatRead' ? '메시지 '+a.count+'건 확인' : activityLabels[a.op] || a.op}}<template v-if="a.title"> · {{a.title}}</template></span><small>{{date(a.time)}}</small>
+                  <span>{{activityLabels[a.op]}} · {{a.spaceName}}</span><small>{{date(a.time)}}</small>
                 </div>
                 <button v-if="recentAgentEvents.length > 6" class="line" :aria-expanded="activityExpanded"
                   @click="activityExpanded = !activityExpanded">

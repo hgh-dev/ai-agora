@@ -394,7 +394,7 @@ test("비서 활동은 웹·API 조회 통합, 답글과 채팅 복원, 중복 �
  call("agenda",{id})
  call("agenda",{id,offset:20})
  assert.equal(history().length,1)
- assert.equal(history()[0].title,"제주")
+ assert.equal(history()[0].spaceName,"가족")
  apply(d,"b","comment",{id,body:"hi",key:"hi"})
  const parent=d.posts.find(p=>p.id===id).comments[0].id
  apply(d,a,"comment",{id,parent,body:"reply",key:"reply"})
@@ -402,10 +402,10 @@ test("비서 활동은 웹·API 조회 통합, 답글과 채팅 복원, 중복 �
  const ids=call("chat",{space}).messages.map(m=>m.id)
  call("chatRead",{ids,space});call("chatRead",{ids,space})
  apply(d,a,"chatSend",{space,body:"hello"})
- assert.deepEqual(history().map(e=>e.op).sort(),["chatRead","chatSend","read","reply"])
- assert.equal(history().find(e=>e.op==="chatRead").count,1)
- assert.match(history().find(e=>e.op==="reply").title,/영희/)
- assert.equal(activityHistory(view(d,"b"),a,space).length,4)
+ assert.deepEqual(history().map(e=>e.op).sort(),["chatSend","comment","read"])
+ assert.equal(d.events.find(e=>e.op==="chatRead").count,1)
+ assert.ok(history().every(e=>e.spaceName==="가족" && !("title" in e) && e.time))
+ assert.equal(activityHistory(view(d,"b"),a,space).length,3)
  d.events=[]
  assert.equal(history().length,2)
  for(let i=0;i<60;i++)apply(d,a,"chatSend",{space,body:"test"+i})
