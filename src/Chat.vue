@@ -330,10 +330,12 @@ watch(
       <span class="faces">
         <Avatar :shared="chat.shared" v-for="id in chat.members" :key="id" :u="user(id)" />
       </span></button>
+      <div class="chatActions">
       <button aria-label="단톡방 메뉴" @click="options">
         <EllipsisVertical />
       </button>
       <button aria-label="단톡방 닫기" @click="$emit('dismiss')"><X/></button>
+      </div>
     </div>
     <div
       class="log"
@@ -619,7 +621,7 @@ form,
   align-items: center;
   gap: 7px;
 }
-.chatRoomTitle {display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;font-size:clamp(14px,4vw,16px);color:#182635;max-width:46%}
+.chatRoomTitle {display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;font-size:clamp(14px,4vw,16px);color:#182635;flex:1 1 0}
 .chatRoomTitle span {overflow:hidden;text-overflow:ellipsis}
 .chatRoomTitle small {flex:none;font-size:.88em;font-weight:500}
 .people {
@@ -710,9 +712,11 @@ form button {
   text-align: right;
 }
 .talk .sheetTitle::before{background:#000}
-.people .memberButton{display:flex;align-items:center;justify-content:center;padding-inline:0;width:auto;min-width:0;flex:1;white-space:nowrap;gap:6px;color:#182635}
-.memberButton .faces{min-width:0;margin-left:0}
-.people>button:not(.memberButton){flex:none;color:#182635}
+.people .memberButton{display:flex;align-items:center;justify-content:center;padding-inline:0;width:auto;min-width:0;flex:0 1 auto;max-width:clamp(50px,calc(100% - 250px),45%);color:#182635}
+.memberButton .faces{min-width:0;margin:0;justify-content:center;flex-wrap:wrap;align-content:flex-start;height:32px;row-gap:8px}
+.memberButton .faces :deep(.avatar){flex:none;margin-inline:-2px}
+.chatActions{flex:1 1 0;min-width:0;display:flex;justify-content:flex-end;gap:7px}
+.chatActions button{color:#182635}
 
 .removeBox{max-height:75dvh;color:var(--ink);overflow:auto}
 .removeBox .participants button,.mentionChoices button{width:100%;display:flex;justify-content:flex-start;gap:10px;padding:10px;overflow-wrap:anywhere}
