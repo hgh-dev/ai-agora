@@ -622,9 +622,10 @@ form,
   gap: 7px;
 }
 .chatRoomTitle {display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;font-size:clamp(14px,4vw,16px);color:#182635;flex:1 1 0}
-.chatRoomTitle span {overflow:hidden;text-overflow:ellipsis}
+.chatRoomTitle span {min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;line-height:1.35}
 .chatRoomTitle small {flex:none;font-size:.88em;font-weight:500}
 .people {
+  flex-shrink:0;
   padding: 16px 16px 9px;
   border-bottom: 1px solid #11223314;
   font-weight: 600;
@@ -794,6 +795,8 @@ form button,
   font-size: 18px;
 }
 @media (max-width: 730px) {
-  .people {white-space:nowrap;gap:4px}
+  .people {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding-block:12px 5px}
+  .chatHeaderActions {grid-area:1 / 2}
+  .people .memberButton {grid-area:2 / 1 / 3 / -1;justify-self:center;max-width:100%}
 }
 </style>
