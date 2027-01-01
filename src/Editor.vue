@@ -519,7 +519,7 @@ watchEffect(cleanup => {
       <input ref="picker" hidden type="file" multiple @change="upload" />
       <div v-if="menu" class="noteMenu">
         <template v-if="menu === 'add'">
-          <button @click="picker?.click()"><Paperclip />파일 첨부</button
+          <button @click="picker?.click()"><Paperclip />파일 첨부 · PDF 포함</button
           ><button
             @click="
               link(true);

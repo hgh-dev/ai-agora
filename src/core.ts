@@ -217,7 +217,7 @@ export function view(d: DB, id: string) {
   const chats=spaces.map(room=>{
     const {members,messages}=chatRoom(d,me,room.id);
     const rows=messages.filter(m=>m.to.includes(id)).map(m=>({
-      photoUntil:m.photoUntil, id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
+      pdf:m.pdf, photoUntil:m.photoUntil, id:m.id, author:m.author, body:m.body, time:m.time, parent:m.parent,
       unread:!m.read.includes(id), mentions:m.mentions||[], mentioned:!!m.mentions?.includes(id),
       remaining:m.to.filter(i=>members.includes(i) && !m.read.includes(i)).length
     }));
@@ -358,11 +358,19 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
       return;
     }
     check(!x.parent || messages.some(m=>m.id===x.parent && m.to.includes(id)));
-    const body=str(x.body,2000,!!x.jpeg);
+    const file=x.pdf && d.files.find(f=>f.id===x.pdf && f.owner===id && !f.source && f.pdfParts && f.pages && f.draftUntil>now);
+    check(!x.pdf || (file && !me.owner && !x.jpeg),"PDF를 다시 첨부하세요.");
+    const body=str(x.body,2000,!!x.jpeg || !!file);
     const handles=new Set(Array.from(body.matchAll(/(?:^|\s)@([\p{L}\d_]+)/gu),m=>m[1].toLowerCase()));
     const mentions=d.users.filter(u=>members.includes(u.id) && handles.has(u.handle.toLowerCase())).map(u=>u.id);
     (owner.chat??=[]).push({space:tag,id:uid(),author:id,time:now,body,mentions,parent:x.parent||null,to:members,read:[id]});
 
+    if(file){
+      const sent=owner.chat.at(-1);
+      file.source=sent.id;
+      file.until=now+604800000;
+      sent.pdf={id:file.id,name:file.name,pages:file.pages,pdfParts:file.pdfParts,until:file.until};
+    }
     return;
   }
   if (op === "category") check(!x.id);
@@ -582,8 +590,9 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         .map((f) => f.id),
     ).map((i) => {
       const f = d.files.find((f) => f.id === i)!;
+      if(f.pdfParts)check(f.pages && (f.source || f.draftUntil>now),"PDF를 다시 첨부하세요.");
       f.source = r.id;
-      return { id: i, name: f.name };
+      return { id: i, name: f.name, ...(f.pdfParts?{pdfParts:f.pdfParts,pages:f.pages}:{}) };
     });
     if (r.time !== now) r.edited = now;
   }

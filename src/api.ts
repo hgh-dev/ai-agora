@@ -119,7 +119,7 @@ export async function api(op: string, x: Row = {}, file?: File): Promise<any> {
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
-      d.files.push({ id, name: file.name, owner: "me", data: reader.result });
+      d.files.push({ id, name: file.name, owner: "me", data: reader.result, ...(/\.pdf$/i.test(file.name)?{pdfParts:1,pages:1,draftUntil:Date.now()+86400000}:{}) });
       localStorage.agora = JSON.stringify(d);
       return { id, name: file.name };
     }

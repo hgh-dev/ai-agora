@@ -80,3 +80,6 @@ Vite 빌드 시 UTC 시각을 빌드 ID로 사용합니다. 설정에서 확인�
 - [Cloudflare Workers 요청·CPU 한도](https://developers.cloudflare.com/workers/platform/limits/)와 [정적 자산](https://developers.cloudflare.com/workers/static-assets/)
 - [Supabase 요금 및 휴면 정책](https://supabase.com/pricing), [Auth](https://supabase.com/docs/guides/auth), [Storage 접근 제어](https://supabase.com/docs/guides/storage/security/access-control)
 - [MCP HTTP 전송 규격](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)
+
+## PDF 첨부
+서비스 배포 전 supabase/006.sql을 005 이후 적용합니다. 원본과 페이지별 추출문 또는 스캔 이미지를 비공개 agora_pdf_parts에 보관합니다. 업로드한 클라이언트에서 추출하므로 API 응답 내용은 원본과 다를 수 있으며 신뢰하지 않습니다. 파일당 20MiB, 2,000쪽, 페이지별 JSON 470,000바이트까지 지원합니다. 게시 전 임시 PDF는 24시간 뒤 삭제하며 23시간 이내에 게시해야 합니다. 게시된 단톡방 PDF는 7일 후 열람을 차단하고 매분 만료분을 삭제합니다. 백업에는 게시판 PDF만 포함합니다. 기존 스토리지 PDF는 브라우저에서 열 수 있으며 API 페이지 조회를 쓰려면 다시 첨부합니다.

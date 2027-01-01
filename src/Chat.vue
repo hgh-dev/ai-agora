@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import PdfViewer from './PdfViewer.vue'
+import { uploadPdf } from './pdf' 
 import { displayName } from "./inbox.ts";
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Reply, X, ArrowUp, ArrowDown, MessagesSquare } from "lucide-vue-next";
 import ChatPhoto from "./ChatPhoto.vue";
-import { Copy, Trash2, EllipsisVertical, ImagePlus } from "lucide-vue-next";
+import { Copy, Trash2, EllipsisVertical, Paperclip } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 import type { Row } from "./core";
 defineEmits(["start","move","end","dismiss"]);
@@ -210,6 +212,7 @@ function reply(m: Row) {
   target.value = m;
   input.value?.focus();
 }
+const pdf=ref<Row>()
 const jpeg = ref(""),
   processing = ref(false),
   photoError = ref(""),
@@ -220,6 +223,8 @@ async function selectPhoto(file?: File) {
   photoError.value = "";
   jpeg.value = "";
   try {
+    pdf.value=undefined
+    if(/\.pdf$/i.test(file.name)){pdf.value=await uploadPdf(file);return}
     const img = await createImageBitmap(file);
     try {
       const canvas = document.createElement("canvas");
@@ -241,15 +246,15 @@ async function selectPhoto(file?: File) {
     } finally {
       img.close();
     }
-  } catch {
-    photoError.value = "사진을 열 수 없습니다. 다른 사진을 선택하세요.";
+  } catch(err) {
+    photoError.value = /\.pdf$/i.test(file.name) ? (err instanceof Error ? err.message : "PDF 첨부 실패") : "사진을 열 수 없습니다. 다른 사진을 선택하세요.";
   } finally {
     processing.value = false;
   }
 }
 async function send() {
   if (
-    (!draft.value.trim() && !jpeg.value) ||
+    (!draft.value.trim() && !jpeg.value && !pdf.value) ||
     processing.value ||
     p.blocked ||
     sending.value
@@ -259,9 +264,9 @@ async function send() {
   try {
     await runChat(
       "chatSend",
-      { jpeg: jpeg.value, body: draft.value, parent: target.value?.id },
+      { pdf:pdf.value?.id, jpeg: jpeg.value, body: draft.value, parent: target.value?.id },
       () => {
-        jpeg.value = "";
+        pdf.value=undefined; jpeg.value = "";
         draft.value = "";
         target.value = undefined;
         nextTick(bottom);
@@ -390,8 +395,8 @@ watch(
                 @click="jump(m.parent)"
               >
                 <b>{{ displayName(user(byId.get(m.parent)!.author)) }}에게 답장</b
-                >{{ byId.get(m.parent)!.body || "사진" }}</button
-              ><ChatPhoto
+                >{{ byId.get(m.parent)!.body || byId.get(m.parent)!.pdf?.name || "사진" }}</button
+              ><PdfViewer v-if="m.pdf" :file="m.pdf" :space="roomId" @loaded="!away && bottom()"/><ChatPhoto
                 v-if="m.photoUntil"
                 :id="m.id" :space="roomId"
                 :until="m.photoUntil"
@@ -425,14 +430,15 @@ watch(
       <div class="preview" v-if="target">
         <span
           ><b>{{ displayName(user(target.author)) }}에게 답장</b>
-          {{ target.body || "사진" }}</span
+          {{ target.body || target.pdf?.name || "사진" }}</span
         ><button aria-label="답장 취소" @click="target = undefined">
           <X />
         </button>
       </div>
       <small v-if="processing || photoError">{{
-        photoError || "사진 준비 중…"
+        photoError || "첨부파일 준비 중…"
       }}</small>
+      <div class="preview" v-if="pdf"><span style="overflow-wrap:anywhere">{{pdf.name}} · 7일 후 삭제</span><button aria-label="PDF 제거" :disabled="sending" @click="pdf=undefined"><X/></button></div>
       <div class="preview" v-if="jpeg">
         <img
           :src="'data:image/jpeg;base64,' + jpeg"
@@ -448,7 +454,7 @@ watch(
         <input
           hidden
           type="file"
-          accept="image/*"
+          accept="image/*,application/pdf,.pdf"
           ref="picker"
           @change="
             selectPhoto(picker?.files?.[0]);
@@ -457,12 +463,12 @@ watch(
         />
         <button
           type="button"
-          aria-label="사진 첨부"
+          aria-label="사진 또는 PDF 첨부" title="사진 또는 PDF 첨부"
           style="background: transparent; width: 28px"
           :disabled="sending || processing"
           @click="picker?.click()"
         >
-          <ImagePlus />
+          <Paperclip />
         </button>
         <textarea
           ref="input" @input="syncCaret" @click="syncCaret" @keyup="syncCaret"
@@ -486,7 +492,7 @@ watch(
         /><button
           aria-label="전송"
           :disabled="
-            (!draft.trim() && !jpeg) || processing || blocked || sending
+            (!draft.trim() && !jpeg && !pdf) || processing || blocked || sending
           "
         >
           <ArrowUp />
@@ -521,7 +527,7 @@ watch(
       <template v-else-if="mode === 'reset'">
         <strong>{{chat.name}} 단톡방을 초기화할까요?</strong>
         <p>
-          모든 참여자의 메시지 {{ snapshot.count }}개와 첨부 사진을 서버에서
+          모든 참여자의 메시지 {{ snapshot.count }}개와 첨부파일을 서버에서
           삭제합니다. 복구할 수 없습니다.
         </p>
         <button autofocus @click="removal?.close()">취소</button>
@@ -546,8 +552,8 @@ watch(
         <strong>메시지를 삭제할까요?</strong>
         <p>
           모든 참여자의 대화에서 사라집니다.
-          <span v-if="selected?.photoUntil"
-            >첨부 사진도 서버에서 삭제됩니다. </span
+          <span v-if="selected?.photoUntil || selected?.pdf"
+            >첨부파일도 서버에서 삭제됩니다. </span
           >삭제 후에는 복구할 수 없습니다.
         </p>
         <button autofocus @click="removal?.close()">취소</button>

@@ -53,6 +53,11 @@ async function transaction(e: Env, fn: (d: DB) => any, write = true) {
     }
     const result = await fn(row.data);
     if (!write) return result;
+    const attached=new Set<string>();
+    for(const post of row.data.posts)for(const item of [post,...post.comments])
+      for(const file of item.files||[])if(!item.removed)attached.add(file.id);
+    for(const user of row.data.users)for(const m of user.chat||[])if(m.pdf && m.pdf.until>Date.now())attached.add(m.pdf.id);
+    row.data.files=row.data.files.filter((f:Row)=>!f.pdfParts || (f.source?attached.has(f.id):f.draftUntil>Date.now()));
     const res = await table
       .update({ revision: row.revision + 1, data: row.data })
       .eq("id", 1)
@@ -157,7 +162,8 @@ export default {
           return json({ error: "요청 제한입니다." }, 429);
       }
       const upload = path === "/api/upload";
-      const maxBytes = upload ? 5242880 : 500000;
+      const pdfUpload=upload && /\.pdf$/i.test(decodeURIComponent(req.headers.get("X-Name")||""));
+      const maxBytes = pdfUpload ? 20*1024*1024 : upload ? 5242880 : 500000;
       const reader = req.body?.getReader();
       check(reader, "본문이 필요합니다.");
       let size = 0;
@@ -206,6 +212,47 @@ export default {
         authenticated = true;
         return id;
       };
+      if(!mcp && op==="pdfIndex" && !ai){
+        const f=await transaction(e,d=>{
+          const actor=identify(d);
+          return d.files.find(f=>f.id===x.file && f.owner===actor && !f.source && f.pdfParts && f.draftUntil>Date.now());
+        },false);
+        check(f && Number.isInteger(x.start) && x.start>=1 && Array.isArray(x.pages) && x.pages.length && x.start+x.pages.length<=2001);
+        const rows=x.pages.map((page:Row,i:number)=>{
+          check(typeof page.text==="string" && (!page.jpeg || (typeof page.jpeg==="string" && /^\/9j\/[A-Za-z0-9+/=]+$/.test(page.jpeg))));
+          return {file_id:f.id,part:x.start+i,payload:JSON.stringify({text:page.text,jpeg:page.jpeg})};
+        });
+        check(!(await api.from("agora_pdf_parts").insert(rows)).error,"PDF 페이지 저장 실패");
+        if(x.last)await transaction(e,d=>{
+          const actor=identify(d),file=d.files.find(a=>a.id===f.id && a.owner===actor && !a.source);
+          check(file);
+          file.pages=x.start+rows.length-1;
+        });
+        return json({ok:true});
+      }
+      if(!mcp && op==="pdfPage"){
+        const input=direct?r:x;
+        const f=await transaction(e,d=>{
+          const actor=identify(d), {me,posts}=scope(d,actor);
+          const file=d.files.find(a=>a.id===input.file && a.pdfParts && a.source);
+          check(file);
+          if(file.until){
+            const {messages}=chatRoom(d,me,input.space);
+            check(file.until>Date.now() && messages.some(m=>m.to.includes(actor)&&m.pdf?.id===file.id));
+          }else{
+            const visible=direct?assistant(d,actor,{op:"list",space:input.space},"").agendas:posts;
+            const p=d.posts.find(p=>visible.some((a:Row)=>(direct?a.agenda:a.id)===p.id) &&
+              [p,...p.comments].some(c=>!c.removed && c.files?.some((a:Row)=>a.id===file.id)));
+            check(p && (!direct || !p.notice || p.id===file.source || p.agents.includes(actor)));
+          }
+          return file;
+        },false);
+        const page=input.page??1;
+        check(Number.isInteger(page)&&page>0&&page<=f.pages);
+        const {data}=await api.from("agora_pdf_parts").select("payload").eq("file_id",f.id).eq("part",page).maybeSingle();
+        check(data,"PDF 페이지를 찾을 수 없습니다.");
+        return json({page,pages:f.pages,next_page:page<f.pages?page+1:null,...JSON.parse(data.payload)});
+      }
       if (!mcp && op==="chatPhoto") {
         const message=await transaction(e,d=>{
           const actor=identify(d);
@@ -253,6 +300,22 @@ export default {
           /\.(png|jpe?g|webp|gif|pdf|txt|md|csv|xlsx|docx|pptx)$/i.test(name),
           "지원하지 않는 파일입니다.",
         );
+        if(pdfUpload){
+          check(/\.pdf$/i.test(name) && (await payload.slice(0,5).text())==="%PDF-","PDF 형식을 확인하세요.");
+          const pdfParts=Math.ceil(size/786432);
+          for(let i=0;i<pdfParts;i+=3){
+            const rows:Row[]=[];
+            for(let j=i;j<Math.min(i+3,pdfParts);j++){
+              const bytes=new Uint8Array(await payload.slice(j*786432,(j+1)*786432).arrayBuffer());
+              let raw="";
+              for(let k=0;k<bytes.length;k+=16384)raw+=String.fromCharCode(...bytes.subarray(k,k+16384));
+              rows.push({file_id:file,part:-1-j,payload:btoa(raw)});
+            }
+            check(!(await api.from("agora_pdf_parts").insert(rows)).error,"PDF 저장 실패");
+          }
+          await transaction(e,d=>{check(identify(d)===id);d.files.push({id:file,name,owner:id,pdfParts,draftUntil:Date.now()+23*3600000})});
+          return json({id:file,name,pdfParts});
+        }
         const res = await bucket.upload(file, await payload.arrayBuffer(), {
           contentType: "application/octet-stream",
         });
@@ -269,6 +332,11 @@ export default {
           (d) => {
             const actor = identify(d);
             const { posts } = scope(d, actor);
+            if(x.space){
+              const {messages}=chatRoom(d,scope(d,actor).me,x.space);
+              const m=messages.find(m=>m.to.includes(actor)&&m.pdf?.id===x.file&&m.pdf.until>Date.now());
+              return m?.pdf;
+            }
             const draft = d.files.find(f => f.id === x.file && !f.source && f.owner === actor);
             if (draft) return draft;
             return posts
@@ -279,6 +347,16 @@ export default {
           false,
         );
         check(f);
+        if(f.pdfParts){
+          const chunks:Uint8Array<ArrayBuffer>[]=[];
+          for(let i=0;i<f.pdfParts;i+=4){
+            const n=Math.min(4,f.pdfParts-i);
+            const {data}=await api.from("agora_pdf_parts").select("payload,part").eq("file_id",f.id).lte("part",-1-i).gte("part",-i-n).order("part",{ascending:false});
+            check(data && data.length===n,"삭제되었거나 만료된 PDF입니다.");
+            for(const row of data)chunks.push(Uint8Array.from(atob(row.payload),c=>c.charCodeAt(0)));
+          }
+          return new Response(new Blob(chunks),{headers:{...headers,"Content-Type":"application/pdf","Content-Disposition":"attachment"}});
+        }
         const { data } = await bucket.download(f.id);
         check(data);
         return new Response(data, {

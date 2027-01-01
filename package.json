@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test tests/core.mjs tests/worker.mjs",
+    "test": "node --test tests/core.mjs tests/worker.mjs tests/pdf.mjs",
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "ui": "node tests/ui.mjs",
@@ -42,6 +42,7 @@
     "dompurify": "^3.5.2",
     "lucide-vue-next": "^1.0.0",
     "marked": "^18.4.4",
+    "pdfjs-dist": "^5.4.624",
     "turndown": "^7.2.5",
     "turndown-plugin-gfm": "^1.0.2",
     "vue": "^3.5.48"

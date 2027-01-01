@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PdfViewer from './PdfViewer.vue'
+import { uploadPdf } from './pdf' 
 import BoardPages from "./BoardPages.vue";
 import { useVirtualizer } from "@tanstack/vue-virtual";
 import { displayName } from "./inbox.ts";
@@ -797,6 +799,7 @@ function agent(i = 0) {
 }
 const isPhoto = (f: Row) => /\.(png|jpe?g|webp|gif)$/i.test(f.name);
 function withPhotoText(obj: Row) {
+  if(!obj.body.trim() && obj.files.some(f=>/\.pdf$/i.test(f.name)))return "PDF 첨부";
   return obj.body.trim() || !obj.files.some(isPhoto) ? obj.body : "첨부 이미지";
 }
 async function upload(files: File[], obj: Row) {
@@ -809,6 +812,7 @@ async function upload(files: File[], obj: Row) {
         if (!["jpeg","png","webp","gif"].includes(ext)) throw Error("PNG, JPG, WebP, GIF 사진을 선택하세요.");
         file = new File([file], "사진." + ext, {type:file.type});
       }
+      if (/\.pdf$/i.test(file.name)) { obj.files.push(await uploadPdf(file)); continue; }
       if (file.size > 5242880) throw Error("파일 한 개당 5MB까지 첨부할 수 있습니다.");
       obj.files.push(await api("upload", {}, file));
     }
@@ -1384,10 +1388,12 @@ async function signout() {
               >
             </div>
             <div class="md" @click="click" v-html="md(post)" />
-            <button v-for="f in post.files" :key="f.id" @click="showFile(f)" :class="{ picture: isPhoto(f) }">
+            <template v-for="f in post.files" :key="f.id">
+                <PdfViewer v-if="/\.pdf$/i.test(f.name)" :file="f"/>
+                <button v-else @click="showFile(f)" :class="{ picture: isPhoto(f) }">
                 <Photo v-if="isPhoto(f)" :file="f" /><template v-else>
               <Download />{{ f.name }}</template>
-            </button>
+            </button></template>
             <div class="chip" v-if="!post.notice && post.summary">
               최종 결론 · {{ post.summary }}
             </div>
@@ -1465,10 +1471,12 @@ async function signout() {
                 }}</small
               >
               <div class="md" @click="click" v-html="md(c)"></div>
-              <button v-for="f in c.files" :key="f.id" @click="showFile(f)" :class="{ picture: isPhoto(f) }">
+              <template v-for="f in c.files" :key="f.id">
+                <PdfViewer v-if="/\.pdf$/i.test(f.name)" :file="f"/>
+                <button v-else @click="showFile(f)" :class="{ picture: isPhoto(f) }">
                 <Photo v-if="isPhoto(f)" :file="f" /><template v-else>
                 <Download />{{ f.name }}</template>
-              </button>
+              </button></template>
               <small class="commentStamp">{{ commentTime(c.time) }} {{ c.edited ? "수정됨" : "" }}</small>
               <div
                 class="row flow comment-actions"
