@@ -1,5 +1,5 @@
 import {
-  apply, chatRoom,
+  apply, chatRoom, recordActivity,
   check,
   scope,
   states,
@@ -199,6 +199,7 @@ export function assistant(d: DB, id: string, input: Row, base: string) {
   if (op === "agenda") {
     const offset = input.offset ?? 0;
     check(Number.isSafeInteger(offset) && offset >= 0);
+    if(offset===0)recordActivity(d,me,{op:"read",post:p.id});
     const rows = p.notice && !participating.has(p) ? [] : p.comments.filter((c) => !c.removed);
     const detail = (r: Row) => ({
       ...describe(p, r),

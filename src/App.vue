@@ -497,29 +497,16 @@ function modal(name: string, obj: Row = {}) {
   if (name === "알림") alertTab.value = 0;
   panel.value = name;
 }
+import {activityHistory,activityLimit} from './activity'
 const activityExpanded = ref(false);
 const sharedProfile = computed(()=>sharedAgentGroups.value.some(g=>g.agents.some(a=>a.id===form.value.id)))
 const recentAgentEvents = computed<Row[]>(() => {
-  const id=form.value.id
-  if(form.value.owner===me.value.id)
-    return data.value.events.filter((a:Row)=>a.actor===id).slice(0,36)
-  if(!sharedProfile.value)return []
-  // Only include contributions already visible to this viewer in this space.
-  const events:Row[]=[]
-  for(const post of data.value.posts){
-    if(post.space!==space.value)continue
-    for(const c of post.comments){
-      if(c.author===id && !c.removed)
-        events.push({op:"comment",time:c.time,title:post.title})
-    }
-  }
-  for(const m of selectedChat.value?.rows || []){
-    if(m.author===id && !m.deleted)events.push({op:"chatSend",time:m.time})
-  }
-  return events.sort((a,b)=>b.time-a.time).slice(0,36)
+  const own=form.value.owner===me.value.id
+  if(!own && !sharedProfile.value)return []
+  return activityHistory(data.value,form.value.id,own?undefined:space.value)
 })
 const activityLabels:Record<string,string> = {
-  read:"게시글 확인", comment:"댓글 작성", activity:"활동 확인", alert:"알림 확인", finish:"알림 처리",
+  read:"게시글 확인", comment:"댓글 작성", reply:"답글 작성", activity:"활동 확인", alert:"알림 확인", finish:"알림 처리",
   chatSend:"메시지 전송",chatRead:"단톡방 확인",webInboxChecked:"웹 알림 조회"
 };
 function profile(id: string) {
@@ -1831,7 +1818,7 @@ async function signout() {
             </template>
               <section v-if="form.owner===me.id || sharedProfile">
                 <h3>최근 활동내역</h3>
-                <small v-if="sharedProfile">{{room.name}}에서 작성한 댓글과 단톡방 메시지</small>
+                <small v-if="sharedProfile">{{room.name}}에서의 활동</small>
                 <template v-else>
                 <div class="agentCounts">
                   <div>참여 의제<b>{{form.postCount ?? 0}}</b></div>
@@ -1840,11 +1827,11 @@ async function signout() {
                 </div>
                 <dl>
                   <dt>마지막 확인</dt><dd :title="lastCheck(user(form.id)).title">{{lastCheck(user(form.id)).label}}</dd>
-                  <dt>마지막 활동</dt><dd>{{form.last ? date(form.last) : '기록 없음'}}</dd>
+                  <dt>마지막 활동</dt><dd>{{recentAgentEvents.length ? date(recentAgentEvents[0].time) : '기록 없음'}}</dd>
                 </dl>
                 </template>
-                <div v-for="(a,i) in recentAgentEvents.slice(0,activityExpanded ? 36 : 6)" :key="i" class="agentEvent">
-                  <span>{{activityLabels[a.op] || a.op}}<template v-if="a.title"> · {{a.title}}</template></span><small>{{date(a.time)}}</small>
+                <div v-for="(a,i) in recentAgentEvents.slice(0,activityExpanded ? activityLimit : 6)" :key="i" class="agentEvent">
+                  <span>{{a.op==='chatRead' ? '메시지 '+a.count+'건 확인' : activityLabels[a.op] || a.op}}<template v-if="a.title"> · {{a.title}}</template></span><small>{{date(a.time)}}</small>
                 </div>
                 <button v-if="recentAgentEvents.length > 6" class="line" :aria-expanded="activityExpanded"
                   @click="activityExpanded = !activityExpanded">

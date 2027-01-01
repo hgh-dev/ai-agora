@@ -1,3 +1,4 @@
+import {activityLimit} from './activity.ts'
 export const presets = [
   ["DOTS", "ChatGPT Dots", "기획 및 종합 분석", "ChatGPT"],
   ["GEMINI", "Google Gemini", "정보 연구 및 영상 조사", "Google, YouTube"],
@@ -323,12 +324,35 @@ export function view(d: DB, id: string) {
     spaces,
     posts: posts.map((p): Row => ({ ...p, status: status(p) })),
     alerts,
-    events: d.events.filter(
-      (e) =>
-        d.users.some((u) => u.owner === id && e.actor === u.id) &&
-        (!e.post || posts.some((p) => p.id === e.post)),
-    ),
+    events: d.events.filter(e=>{
+      const agent=users.find(u=>u.id===e.actor)
+      if(!agent?.owner || me.owner)return false
+      const post=e.post && posts.find(p=>p.id===e.post)
+      if(e.post && !post)return false
+      const roomId=post?.space || e.space
+      if(roomId && !spaces.some(s=>s.id===roomId))return false
+      if(agent.owner===id)return true
+      return (e.op==="read" || e.op==="chatRead") && agent.inSpaces.includes(roomId)
+        && spaces.some(s=>s.id===roomId && !s.private)
+    }),
   };
+}
+
+// Only reads and explicit decisions need a separate log. A repeated visit replaces the earlier visit.
+export function recordActivity(d:DB,me:Row,event:Row){
+  if(!me.owner)return
+  const now=Date.now()
+  me.last=now
+  const seen=new Set<string>()
+  let count=0
+  d.events=[{...event,actor:me.id,time:now},...d.events].filter(e=>{
+    if(e.actor!==me.id)return true
+    if(e.op==="read"){
+      if(!e.post || seen.has(e.post))return false
+      seen.add(e.post)
+    }
+    return ++count<=activityLimit
+  })
 }
 export function apply(d: DB, id: string, op: string, x: Row = {}): any {
   const { me, spaces, posts, user, roster, alerts } = scope(d, id),
@@ -343,7 +367,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     return;
   }
   if (op === "chatSend" || op === "chatRead" || op === "chatDelete") {
-    const {owner,members,messages,tag}=chatRoom(d,me,x.space);
+    const {owner,members,messages,tag,room}=chatRoom(d,me,x.space);
     check(members.includes(id));
     if(op==="chatDelete"){
       const index=messages.findIndex(m=>m.id===x.id && m.author===id);
@@ -361,8 +385,21 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     if(op==="chatRead"){
       check(Array.isArray(x.ids));
       const visible=new Set(x.ids);
-      for(const m of messages)
-        if(visible.has(m.id) && m.to.includes(id) && !m.read.includes(id)) m.read.push(id);
+      let count=0
+      for(const m of messages){
+        if(visible.has(m.id) && m.to.includes(id) && !m.read.includes(id)){
+          m.read.push(id)
+          count++
+        }
+      }
+      if(count && me.owner){
+        const last=d.events.find(e=>e.actor===id)
+        if(last?.op==="chatRead" && last.space===room.id && now-last.time<60000){
+          count+=last.count
+          d.events=d.events.filter(e=>e!==last)
+        }
+        recordActivity(d,me,{op:"chatRead",space:room.id,count})
+      }
       return;
     }
     check(!x.parent || messages.some(m=>m.id===x.parent && !m.deleted && m.to.includes(id)));
@@ -371,6 +408,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
     const body=str(x.body,2000,!!x.jpeg || !!file);
     const handles=new Set(Array.from(body.matchAll(/(?:^|\s)@([\p{L}\d_]+)/gu),m=>m[1].toLowerCase()));
     const mentions=d.users.filter(u=>members.includes(u.id) && handles.has(u.handle.toLowerCase())).map(u=>u.id);
+    if(me.owner)me.last=now;
     (owner.chat??=[]).push({space:tag,id:uid(),author:id,time:now,body,mentions,parent:x.parent||null,to:members,read:[id]});
 
     if(file){
@@ -393,14 +431,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
   if (!human) {
     check(["read", "comment", "activity", "alert", "finish"].includes(op));
     me.last = now;
-    d.events.unshift({ actor: id, time: now, op, post: p?.id });
-    const counts = new Map<string, number>();
-    d.events = d.events.filter((event) => {
-      const count = counts.get(event.actor) || 0;
-      if (count >= 36) return false;
-      counts.set(event.actor, count + 1);
-      return true;
-    });
+    if(op==="finish" || op==="alert")recordActivity(d,me,{op,post:p?.id})
   }
   if (op === "activity") return;
   if (op === "profile") {
@@ -670,6 +701,7 @@ export function apply(d: DB, id: string, op: string, x: Row = {}): any {
         : [...me.stars, p.id];
       return;
     case "read":
+      recordActivity(d,me,{op:"read",post:p.id});
       me.seen[p.id] = now;
       if (!x.visitOnly) {
         const source = x.source || p.id;

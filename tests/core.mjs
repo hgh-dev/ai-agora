@@ -381,3 +381,45 @@ test("공동공간의 비서 상태는 현재 참여자에게만 공유",()=>{
  assert.equal(peer()?.apiLast,undefined)
  assert.equal(peer()?.connected,undefined)
 })
+
+import {activityHistory,activityLimit} from "../src/activity.ts"
+test("비서 활동은 웹·API 조회 통합, 답글과 채팅 복원, 중복 읽음 제외",()=>{
+ const {d,a,b,id,space}=setup()
+ d.users.find(u=>u.id===a).apiHash="test"
+ const call=(op,x={})=>assistant(d,a,{op,...x},"")
+ const history=()=>activityHistory(view(d,"a"),a)
+ call("updates");call("list")
+ assert.equal(history().length,0)
+ apply(d,a,"read",{id})
+ call("agenda",{id})
+ call("agenda",{id,offset:20})
+ assert.equal(history().length,1)
+ assert.equal(history()[0].title,"제주")
+ apply(d,"b","comment",{id,body:"hi",key:"hi"})
+ const parent=d.posts.find(p=>p.id===id).comments[0].id
+ apply(d,a,"comment",{id,parent,body:"reply",key:"reply"})
+ apply(d,"b","chatSend",{space,body:"test"})
+ const ids=call("chat",{space}).messages.map(m=>m.id)
+ call("chatRead",{ids,space});call("chatRead",{ids,space})
+ apply(d,a,"chatSend",{space,body:"hello"})
+ assert.deepEqual(history().map(e=>e.op).sort(),["chatRead","chatSend","read","reply"])
+ assert.equal(history().find(e=>e.op==="chatRead").count,1)
+ assert.match(history().find(e=>e.op==="reply").title,/영희/)
+ assert.equal(activityHistory(view(d,"b"),a,space).length,4)
+ d.events=[]
+ assert.equal(history().length,2)
+ for(let i=0;i<60;i++)apply(d,a,"chatSend",{space,body:"test"+i})
+ assert.equal(history().length,50)
+ assert.equal(activityLimit,50)
+})
+test("비서별 확인 기록은 최신 50개, 공동공간 밖에서는 비공개",()=>{
+ const {d,a,x,space}=setup()
+ for(let i=0;i<52;i++){
+  const id=apply(d,"a","post",{...x,title:"게시글"+i})
+  apply(d,a,"read",{id})
+ }
+ assert.equal(d.events.filter(e=>e.actor===a).length,50)
+ assert.equal(activityHistory(view(d,"b"),a,space).length,50)
+ apply(d,"b","leave",{space})
+ assert.equal(view(d,"b").events.filter(e=>e.actor===a).length,0)
+})
