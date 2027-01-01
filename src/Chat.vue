@@ -794,5 +794,5 @@ form button,
   .chatHeaderActions {grid-area:1 / 2}
   .people .memberButton {grid-area:2 / 1 / 3 / -1;justify-self:center;max-width:100%}
 }
-.bubble.deleted { color:#62656b; cursor:default; }
+.bubble.deleted { color:#888b90; cursor:default; }
 </style>
