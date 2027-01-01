@@ -751,7 +751,7 @@ form button {
   width:100%;
   height:46px;
   padding:0 12px;
-  background:#fff;
+  background:rgba(255,255,255,.78);
   border:0;
   border-radius:0;
   color:#182635;
