@@ -5,7 +5,7 @@ import { displayName } from "./inbox.ts";
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { Reply, X, ArrowUp, ArrowDown, MessagesSquare } from "lucide-vue-next";
 import ChatPhoto from "./ChatPhoto.vue";
-import { Copy, Trash2, EllipsisVertical, Paperclip } from "lucide-vue-next";
+import { Copy, Trash2, EllipsisVertical, Plus, AtSign, Image as PhotoIcon, FileText } from "lucide-vue-next";
 import Avatar from "./Avatar.vue";
 import type { Row } from "./core";
 defineEmits(["start","move","end","dismiss"]);
@@ -26,8 +26,8 @@ const log = ref<HTMLElement>(),
   target = ref<Row>(),
   away = ref(false),
   sending = ref(false);
-function linkParts(body:string) {
-  const parts:{text:string;href?:string}[]=[]
+function linkParts(body:string,mentions:string[]=[]) {
+  const parts:{text:string;href?:string;mention?:boolean}[]=[]
   let cursor=0
   const urls=/(?<![\w@./-])(?:https?:\/\/|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|kr|io|ai|dev|app|me|co|ly|be|tv)(?=[/?#\s.,!):]|$))[^\s<>"'“”‘’\x60]*/gi
   for(const match of body.matchAll(urls)){
@@ -44,7 +44,21 @@ function linkParts(body:string) {
     }catch{continue}
   }
   if(cursor<body.length)parts.push({text:body.slice(cursor)})
-  return parts
+  if(!mentions.length)return parts
+  const handles=new Set(mentions.map(id=>p.user(id)?.handle?.toLowerCase()))
+  const result:{text:string;href?:string;mention?:boolean}[]=[]
+  for(const part of parts){
+    if(part.href){result.push(part);continue}
+    let pos=0
+    for(const m of part.text.matchAll(/(?<!\S)@([\p{L}\d_]+)/gu)){
+      if(!handles.has(m[1].toLowerCase()))continue
+      if(m.index>pos)result.push({text:part.text.slice(pos,m.index)})
+      result.push({text:m[0],mention:true})
+      pos=m.index+m[0].length
+    }
+    if(pos<part.text.length)result.push({text:part.text.slice(pos)})
+  }
+  return result
 }
 const byId = computed(() => new Map(p.chat.rows.map((m) => [m.id, m])));
 const day = (t: number) =>
@@ -131,19 +145,19 @@ const matches=computed(()=>query.value===null?[]:p.chat.members.filter(id=>{
   const u=p.user(id);
   return [u.handle,u.name].some(v=>v.toLowerCase().includes(query.value!.toLowerCase()))
 }))
-function mention(id:string){
+function mention(id?:string){
   const el=input.value;
   if(!el || sending.value)return;
   syncCaret();
   const start=query.value===null?el.selectionStart:caret.value-query.value.length-1;
   const left=draft.value.slice(0,start);
-  const prefix=left+(left&&!/\s$/.test(left)?" ":"")+"@"+p.user(id).handle+" ";
+  const prefix=left+(left&&!/\s$/.test(left)?" ":"")+"@"+(id?p.user(id).handle+" ":"");
   const text=prefix+draft.value.slice(el.selectionEnd);
   if(text.length>2000){photoError.value="메시지는 2000자까지 입력할 수 있습니다.";removal.value?.close();return}
   draft.value=text;
   caret.value=-1;
   removal.value?.close();
-  nextTick(()=>{el.focus();el.setSelectionRange(prefix.length,prefix.length)});
+  nextTick(()=>{el.focus();el.setSelectionRange(prefix.length,prefix.length);syncCaret()});
 }
 function participants(){
   selected.value=undefined;
@@ -216,7 +230,13 @@ const pdf=ref<Row>()
 const jpeg = ref(""),
   processing = ref(false),
   photoError = ref(""),
-  picker = ref<HTMLInputElement>();
+  picker = ref<HTMLInputElement>(),
+  filePicker = ref<HTMLInputElement>();
+function chooseAttachment(kind:"photo"|"file"){
+  removal.value?.close()
+  const el=kind==="photo"?picker.value:filePicker.value
+  el?.click()
+}
 async function selectPhoto(file?: File) {
   if (!file || sending.value || processing.value) return;
   processing.value = true;
@@ -401,7 +421,7 @@ watch(
                 :id="m.id" :space="roomId"
                 :until="m.photoUntil"
                 @loaded="!away && bottom()"
-              /><b class="called" v-if="m.mentioned">@ 나를 호출함</b><template v-for="(part,k) in linkParts(m.body)" :key="k"><a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer" draggable="false">{{ part.text }}</a><template v-else>{{ part.text }}</template></template>
+              /><b class="called" v-if="m.mentioned">@ 나를 호출함</b><template v-for="(part,k) in linkParts(m.body,m.mentions)" :key="k"><a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer" draggable="false">{{ part.text }}</a><span v-else-if="part.mention" class="mention">{{part.text}}</span><template v-else>{{ part.text }}</template></template>
             </div>
           </div>
           <div class="meta">
@@ -454,21 +474,22 @@ watch(
         <input
           hidden
           type="file"
-          accept="image/*,application/pdf,.pdf"
+          accept="image/*"
           ref="picker"
           @change="
             selectPhoto(picker?.files?.[0]);
             picker!.value = '';
           "
         />
+        <input hidden type="file" accept="application/pdf,.pdf" ref="filePicker"
+          @change="selectPhoto(filePicker?.files?.[0]); filePicker!.value = ''" />
         <button
-          type="button"
-          aria-label="사진 또는 PDF 첨부" title="사진 또는 PDF 첨부"
-          style="background: transparent; width: 28px"
+          type="button" class="composeTool"
+          aria-label="첨부 메뉴" title="사진 또는 파일 첨부"
           :disabled="sending || processing"
-          @click="picker?.click()"
+          @click="mode='attach'; removal?.showModal()"
         >
-          <Paperclip />
+          <Plus />
         </button>
         <textarea
           ref="input" @input="syncCaret" @click="syncCaret" @keyup="syncCaret"
@@ -489,7 +510,10 @@ watch(
           v-model="draft"
           :readonly="sending"
           enterkeyhint="enter"
-        /><button
+        />
+        <button type="button" class="composeTool" aria-label="참여자 멘션" title="참여자 멘션"
+          :disabled="sending" @mousedown.prevent @click="mention()"><AtSign /></button>
+        <button
           aria-label="전송"
           :disabled="
             (!draft.trim() && !jpeg && !pdf) || processing || blocked || sending
@@ -506,7 +530,12 @@ watch(
       aria-label="단톡방 작업"
       @close="selected = undefined"
     >
-      <div v-if="mode==='participants'" class="chatActions participants">
+      <div v-if="mode==='attach'" class="chatActions">
+        <button @click="chooseAttachment('photo')"><PhotoIcon/>사진</button>
+        <button @click="chooseAttachment('file')"><FileText/>파일 (PDF)</button>
+        <button @click="removal?.close()">취소</button>
+      </div>
+      <div v-else-if="mode==='participants'" class="chatActions participants">
         <strong>참여자 {{chat.members.length}}명</strong><p>선택하면 메시지에 멘션이 추가됩니다.</p>
         <button v-for="id in chat.members" :key="id" @click="mention(id)">
           <Avatar :shared="chat.shared" :u="user(id)"/>{{user(id).owner ? displayName(user(id)) : "@"+user(id).handle}}
@@ -552,7 +581,10 @@ watch(
   </section>
 </template>
 <style scoped>
-.bubble a {color:#074da3;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.bubble a,.bubble .mention{color:#074da3}
+form button.composeTool{background:transparent;width:36px;flex:none;padding:0}
+.composeTool svg{width:22px;height:22px}
+.bubble a {text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 
 .bubble {
   -webkit-touch-callout: none;
