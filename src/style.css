@@ -1111,10 +1111,7 @@ button.picture { display: block; max-width: 100%; padding: 0; margin-block: 10px
 }
 .dialog.inDialog { width:min(620px,94vw); gap:12px; overscroll-behavior:contain; }
 .inDialog > * { flex-shrink:0; }
-.inTabs { display:grid; grid-template-columns:1fr 1fr; padding:4px; background:var(--bg); border-radius:13px; position:sticky; top:0; z-index:1; }
-.inDialog .inTabs button { min-height:42px; justify-content:center; border-radius:10px; gap:6px }
-.inTabs button[aria-pressed=true] { background:var(--card); color:var(--purple); box-shadow:0 2px 6px #12183d12; }
-.inTabs b,.inGroup summary b { font-size:12px; color:var(--purple); }
+.inGroup summary b { font-size:12px; color:var(--purple); }
 .inGroup { border:1px solid var(--border); border-radius:13px; }
 .inGroup summary { padding:15px; font-weight:650; }
 .inGroup summary::marker { color:var(--purple); }
@@ -1131,7 +1128,6 @@ button.picture { display: block; max-width: 100%; padding: 0; margin-block: 10px
 .inEmpty { text-align:center; padding:35px 0; color:var(--sub); }
 @media(max-width:520px) {
   .dialog.inDialog { padding:14px; }
-  .inDialog .inTabs button { gap:4px; font-size:13px; }
   .inGroup article { padding:12px; }
   .inActions button { padding:9px 6px; font-size:12px; }
 }

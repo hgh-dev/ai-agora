@@ -148,10 +148,11 @@ const inbox = computed(()=>{
   const base=inboxModel(data.value), n=chatCount.value
   if(!n)return base
   return {...base,count:base.count+n,label:'알림 '+(base.count+n)+'건, 미확인 '+(base.tabs[0].length+n)+'건, 단톡방 '+n+'건'}
-}), alertTab = ref(0);
+});
+const unread = computed(() => inbox.value.tabs[0]);
 const groups = computed(()=>{
   const map = new Map<string,Row[]>();
-  for(const item of inbox.value.tabs[alertTab.value]){
+  for(const item of unread.value){
     const key = item.post || item.space || item.key;
     if(!map.has(key)) map.set(key,[]);
     map.get(key)!.push(item);
@@ -177,7 +178,7 @@ async function visitAlert(a:Row) {
   else await open(a.post+(a.source && a.source!==a.post ? "/"+a.source:""),!a.source);
   if(!a.source && a.unread) await decideAlert(a,"read");
 }
-const unread = computed(() => inbox.value.tabs[0]),
+const
   mentions = computed(() => unread.value.filter((a) => a.type === "멘션"));
 watch(() => data.value ? inbox.value.count : undefined, count => {
   void badge(count ?? 0).catch(() => {});
@@ -494,7 +495,6 @@ function openSearch(){
 function modal(name: string, obj: Row = {}) {
   close();
   form.value = JSON.parse(JSON.stringify(obj));
-  if (name === "알림") alertTab.value = 0;
   panel.value = name;
 }
 import {activityHistory,activityLimit} from './activity'
@@ -1577,7 +1577,7 @@ async function signout() {
         :class="{ inDialog: panel === '알림', settingsFull: panel === '설정', wide: panel === '새 의제' || panel === '의제 수정' }"
       >
         <div class="row">
-          <h2 id="panel-title">{{ form.notice && panel === '새 의제' ? '새 공지' : form.notice && panel === '의제 수정' ? '공지 수정' : panel }}</h2>
+          <h2 id="panel-title">{{ form.notice && panel === '새 의제' ? '새 공지' : form.notice && panel === '의제 수정' ? '공지 수정' : panel === '알림' ? '미확인 알림' : panel }}</h2>
           <button class="push" @click="close"><X /></button>
         </div>
         <template v-if="panel === '새 의제' || panel === '의제 수정'">
@@ -1880,17 +1880,12 @@ async function signout() {
           </button></template
         >
         <template v-if="panel === '알림'">
-          <div class="inTabs" role="group" aria-label="알림 필터">
-            <button v-for="(name,index) in ['미확인','전체']" :key="name" :aria-pressed="alertTab===index" @click="alertTab=index">
-              {{ name }} <b>{{inbox.tabs[index].length+chatCount}}</b>
-            </button>
-          </div>
-          <div v-if="alertTab === 0 && unread.length" class="row flow">
+          <div v-if="unread.length" class="row flow">
             <button class="line push" :disabled="busy" @click="run('alert', {}, () => msg('게시판 알림을 확인했습니다.'))">게시판 모두 확인함으로 표시 ({{ unread.length }}건)</button>
           </div>
           <button v-for="c in unreadRooms" :key="c.space" class="line" @click="openChat(c.space)"><MessageSquare/>{{c.name}} 단톡방 <b v-if="c.rows.some(m=>m.unread && m.mentioned)">@멘션</b> · 안 읽은 메시지 {{chatUnread(c)}}건 →</button>
-          <p v-if="!groups.length && !chatCount" class="inEmpty">{{ ['미확인 알림이 없습니다.', '알림이 없습니다.'][alertTab] }}</p>
-          <details v-for="[key,rows] in groups" :key="alertTab+':'+key" class="inGroup" :open="alertTab===0 || rows.length===1">
+          <p v-if="!groups.length && !chatCount" class="inEmpty">미확인 알림이 없습니다.</p>
+          <details v-for="[key,rows] in groups" :key="key" class="inGroup" open>
             <summary><small v-if="rows[0].spaceName">{{rows[0].spaceName}} · </small>{{rows[0].title}} <b>{{rows.length}}건</b></summary>
             <article v-for="a in rows" :key="a.key">
               <button class="inVisit" :disabled="busy" @click="visitAlert(a)">
@@ -1899,7 +1894,7 @@ async function signout() {
                 <span class="inPreview">{{a.preview}}</span>
                 <time :datetime="new Date(a.time).toISOString()">{{new Date(Number(a.time)+32400000).toISOString().slice(0,19).replace('T',' ')}} KST</time>
                 <span class="inState">
-                  <b v-if="a.unread">미확인</b><span v-else-if="a.personal">확인함</span>
+                  <b>미확인</b>
                   <span v-if="a.result">{{a.result==='answered'?'답변 완료':'응답 불필요'}}</span>
                 </span>
               </button>
