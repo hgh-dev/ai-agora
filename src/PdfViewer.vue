@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import {ref,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import {ChevronLeft,ChevronRight,Download,Maximize2,Minimize2,ZoomIn,ZoomOut} from 'lucide-vue-next'
-import {api} from './api'
-import {openPdf,draw} from './pdf'
+import {api,demo} from './api'
+import {tableText} from './pdfTable'
+import {openPdf,draw,pageText} from './pdf'
 import type {Row} from './core'
 const props=defineProps<{file:Row,space?:string}>()
 const emit=defineEmits(['loaded'])
 const wrap=ref<HTMLElement>(),host=ref<HTMLElement>(),dialog=ref<HTMLDialogElement>()
 const n=ref(1),total=ref(0),zoom=ref(1),full=ref(false),error=ref(''),loading=ref(false)
 let doc:Awaited<ReturnType<typeof openPdf>>|undefined,blob:Blob|undefined,seq=0,dead=false,timer:number,observer:IntersectionObserver
+let lastPage=0,lastText=''
 async function render(){
   const key=++seq
   await nextTick()
@@ -18,7 +20,27 @@ async function render(){
     const c=await draw(doc,n.value,Math.min(2400,(full.value?1500:900)*zoom.value))
     if(key!==seq||dead||!host.value)return
     c.style.cssText='display:block;width:'+zoom.value*100+'%;height:auto;margin:auto'
-    host.value.replaceChildren(c);host.value.scrollTo(0,0)
+    c.setAttribute('aria-hidden','true')
+    const layer=document.createElement('div')
+    layer.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:pre-wrap'
+    host.value.replaceChildren(c,layer);host.value.scrollTo(0,0)
+    const page=n.value
+    if(lastPage!==page){
+      let text=''
+      if(!demo){
+        try{text=(await api('pdfPage',{file:props.file.id,space:props.space,page})).text}catch{}
+      }
+      if(key!==seq||dead)return
+      if(!text){
+        try{
+          const layout=await pageText(doc,page)
+          text=tableText(layout.lines,c,c.width/layout.width)
+        }catch{}
+      }
+      if(key!==seq||dead)return
+      lastPage=page;lastText=text
+    }
+    layer.textContent=lastText||'텍스트가 없는 이미지 페이지입니다.' 
     emit('loaded')
   }catch{if(!dead)error.value='페이지를 표시할 수 없습니다.'}
   finally{if(key===seq)loading.value=false}
@@ -76,7 +98,7 @@ onBeforeUnmount(()=>{clearTimeout(timer);dispose()})
         <button type="button" :title="full?'전체화면 닫기':'PDF 전체화면'" @click="toggle"><Minimize2 v-if="full"/><Maximize2 v-else/></button>
       </div>
       <small v-if="error">{{error}}</small>
-      <div v-else ref="host" class="pdfPage" :aria-busy="loading" :aria-label="n+'쪽'"/>
+      <div v-else ref="host" role="group" class="pdfPage" :aria-busy="loading" :aria-label="n+'쪽'"/>
     </section>
   </Teleport>
 </div>

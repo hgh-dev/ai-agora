@@ -96,3 +96,14 @@ test("PDF database retention and deletion",async()=>{
     }
   }finally{await pg.close()}
 })
+
+import { tableText } from "../src/pdfTable.ts";
+test("PDF ruled headers retain all cells and unruled text",()=>{
+  const width=240,height=120,data=new Uint8ClampedArray(width*height*4).fill(255)
+  for(let y=10;y<=50;y++)for(let x=0;x<width;x++)
+    if(y===10||y===50||x===80||x===160)data[4*(y*width+x)+1]=0
+  const canvas={width,height,getContext:()=>({getImageData:()=>({data})})}
+  const word=(str,x,y=35)=>({str,x,y,right:x+20,h:10})
+  const rows=[[word("구분",20),word("내용",100),word("참가 대상",180)],[word("본문",10,90)]]
+  assert.equal(tableText(rows,canvas,1),"구분 | 내용 | 참가 대상\n본문")
+})

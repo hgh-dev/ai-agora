@@ -1,3 +1,4 @@
+import {tableText} from './pdfTable'
 import {api,demo} from './api'
 import type {PDFDocumentProxy} from 'pdfjs-dist'
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -29,12 +30,12 @@ export async function draw(doc:PDFDocumentProxy,n:number,width:number){
   return canvas
 }
 
-export async function pagePreview(doc:PDFDocumentProxy,n:number){
+export async function pageText(doc:PDFDocumentProxy,n:number){
   const pg=await doc.getPage(n)
   const vp=pg.getViewport({scale:1})
   const words=(await pg.getTextContent()).items.flatMap(i=>{
     if(!('str' in i))return []
-    const str=i.str.replaceAll('\0','').trim()
+    const str=i.str.replaceAll('\0','').trim().replace(/[ \t]+/g,' ')
     if(!str)return []
     const [x,y]=vp.convertToViewportPoint(i.transform[4],i.transform[5])
     return [{str,x,y,h:Math.max(1,i.height),right:x+i.width}]
@@ -45,15 +46,18 @@ export async function pagePreview(doc:PDFDocumentProxy,n:number){
     if(!row || w.y-row[0].y>Math.min(w.h,row[0].h)*.37)lines.push([w])
     else row.push(w)
   }
-  const text=lines.map(row=>row.sort((a,b)=>a.x-b.x).map((w,i)=>{
-    if(!i)return w.str
-    const prev=row[i-1],gap=(w.x-prev.right)/Math.min(w.h,prev.h)
-    return (gap>1.5?'\t':gap>.13?' ':'')+w.str
-  }).join('')).join('\n')
-  const imageOptional=!!text && (text.length>=32 || !(await pg.getOperatorList()).fnArray.some(op=>[82,85,86].includes(op)))
-  const limit=Math.min(410000,469000-new Blob([JSON.stringify(text)]).size)
+  for(const row of lines)row.sort((a,b)=>a.x-b.x)
+  return {lines,width:vp.width}
+}
+
+export async function pagePreview(doc:PDFDocumentProxy,n:number){
+  const pg=await doc.getPage(n)
+  const layout=await pageText(doc,n)
   for(const width of [1500,1050,720]){
     const c=await draw(doc,n,width)
+    const text=tableText(layout.lines,c,c.width/layout.width)
+    const imageOptional=!!text && (text.length>=32 || !(await pg.getOperatorList()).fnArray.some(op=>[82,85,86].includes(op)))
+    const limit=Math.min(410000,469000-new Blob([JSON.stringify(text)]).size)
     try{
       for(const q of [.86,.74,.6,.45]){
         const jpeg=c.toDataURL('image/jpeg',q).split(',')[1]
