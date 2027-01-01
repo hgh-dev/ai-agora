@@ -325,8 +325,8 @@ watch(
   <section class="talk" :style="{backgroundColor:background}">
     <div class="people sheetTitle" @pointerdown="$emit('start',$event)" @pointermove="$emit('move',$event)"
       @pointerup="$emit('end',$event)" @pointercancel="$emit('end',$event)" @lostpointercapture="$emit('end',$event)">
-      <strong :title="chat.name">{{chat.shared?chat.name+" 단톡방":"개인 단톡방"}}</strong>
-      <button class="memberButton" aria-label="참여자 목록" @click="participants">참여자 {{ chat.members.length }}명
+      <strong class="chatRoomTitle"><span :title="chat.name">{{ chat.shared ? chat.name+" 단톡방" : "개인 단톡방" }}</span> <small>({{ chat.members.length }}명)</small></strong>
+      <button class="memberButton" aria-label="참여자 목록" @click="participants">
       <span class="faces">
         <Avatar :shared="chat.shared" v-for="id in chat.members" :key="id" :u="user(id)" />
       </span></button>
@@ -619,7 +619,9 @@ form,
   align-items: center;
   gap: 7px;
 }
-.people strong {max-width:45%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px;margin-right:6px}
+.chatRoomTitle {display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0;font-size:clamp(14px,4vw,16px);color:#182635;max-width:46%}
+.chatRoomTitle span {overflow:hidden;text-overflow:ellipsis}
+.chatRoomTitle small {flex:none;font-size:.88em;font-weight:500}
 .people {
   padding: 16px 16px 9px;
   border-bottom: 1px solid #11223314;
@@ -708,10 +710,10 @@ form button {
   text-align: right;
 }
 .talk .sheetTitle::before{background:#000}
-.people .memberButton{width:auto;min-width:0;flex:1;white-space:nowrap;gap:6px;color:#182635}
+.people .memberButton{display:flex;align-items:center;justify-content:center;padding-inline:0;width:auto;min-width:0;flex:1;white-space:nowrap;gap:6px;color:#182635}
 .memberButton .faces{min-width:0;margin-left:0}
 .people>button:not(.memberButton){flex:none;color:#182635}
-.people strong{color:#182635;flex:none;max-width:36%}
+
 .removeBox{max-height:75dvh;color:var(--ink);overflow:auto}
 .removeBox .participants button,.mentionChoices button{width:100%;display:flex;justify-content:flex-start;gap:10px;padding:10px;overflow-wrap:anywhere}
 .mentionChoices{position:absolute;bottom:100%;left:8px;max-height:30dvh;overflow:auto;overscroll-behavior:contain;border-radius:14px;background:var(--card);color:var(--ink);width:min(330px,95%);box-shadow:0 4px 20px #19123824}
