@@ -308,12 +308,13 @@ function read() {
   )
     return;
   const box = el.getBoundingClientRect();
+  const visibleTop = box.top + parseFloat(getComputedStyle(el).scrollPaddingTop);
   const ids = Array.from(el.querySelectorAll<HTMLElement>("[data-unread]"))
     .filter((n) => {
       const r = n.getBoundingClientRect();
       return (
         Math.min(box.bottom, innerHeight, r.bottom) -
-          Math.max(0, box.top, r.top) >=
+          Math.max(0, visibleTop, r.top) >=
         Math.min(r.height * 0.6, 100)
       );
     })
@@ -632,6 +633,7 @@ form button.composeTool{background:transparent;width:36px;flex:none;padding:0}
 }
 
 .talk {
+  --member-height:46px;
   height: 100%;
   background: #e6ddfa;
   color: #182635;
@@ -655,7 +657,7 @@ form,
   flex-shrink:0;
   padding: 16px 16px 9px;
   position:relative;
-  z-index:1;
+  z-index:2;
   background-color:inherit;
   box-shadow:0 2px 5px rgba(29,25,55,.12),0 1px 1px rgba(29,25,55,.04);
   font-weight: 600;
@@ -678,7 +680,10 @@ form,
   overflow: auto;
   overscroll-behavior: contain;
   flex: 1;
-  padding: 8px clamp(10px, 3vw, 36px) 20px;
+  isolation:isolate;
+  margin-top:calc(-1 * var(--member-height));
+  scroll-padding-top:var(--member-height);
+  padding:calc(var(--member-height) + 8px) clamp(10px, 3vw, 36px) 20px;
 }
 .day {
   background: #435e7559;
@@ -749,9 +754,13 @@ form button {
   justify-content:center;
   flex:none;
   width:100%;
-  height:46px;
+  position:relative;
+  z-index:1;
+  height:var(--member-height);
   padding:0 12px;
-  background:rgba(255,255,255,.78);
+  background:rgba(255,255,255,.74);
+  backdrop-filter:blur(2px);
+  -webkit-backdrop-filter:blur(2px);
   border:0;
   border-radius:0;
   color:#182635;
