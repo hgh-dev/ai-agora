@@ -759,8 +759,8 @@ form button {
   height:var(--member-height);
   padding:0 12px;
   background:rgba(255,255,255,.74);
-  backdrop-filter:blur(2px);
-  -webkit-backdrop-filter:blur(2px);
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
   border:0;
   border-radius:0;
   color:#182635;
