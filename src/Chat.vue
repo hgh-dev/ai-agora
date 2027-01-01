@@ -351,10 +351,6 @@ watch(
     <div class="people sheetTitle" @pointerdown="$emit('start',$event)" @pointermove="$emit('move',$event)"
       @pointerup="$emit('end',$event)" @pointercancel="$emit('end',$event)" @lostpointercapture="$emit('end',$event)">
       <strong class="chatRoomTitle"><span :title="chat.name">{{ chat.shared ? chat.name+" 단톡방" : "개인 단톡방" }}</span> <small>({{ chat.members.length }}명)</small></strong>
-      <button class="memberButton" aria-label="참여자 목록" @click="participants">
-      <span class="faces">
-        <Avatar :shared="chat.shared" v-for="id in chat.members" :key="id" :u="user(id)" />
-      </span></button>
       <div class="chatHeaderActions">
       <button aria-label="단톡방 메뉴" @click="options">
         <EllipsisVertical />
@@ -362,6 +358,10 @@ watch(
       <button aria-label="단톡방 닫기" @click="$emit('dismiss')"><X/></button>
       </div>
     </div>
+      <button class="memberButton" aria-label="참여자 목록" @click="participants">
+      <span class="faces">
+        <Avatar :shared="chat.shared" v-for="id in chat.members" :key="id" :u="user(id)" />
+      </span></button>
     <div
       class="log"
       ref="log"
@@ -654,7 +654,10 @@ form,
 .people {
   flex-shrink:0;
   padding: 16px 16px 9px;
-  border-bottom: 1px solid #11223314;
+  position:relative;
+  z-index:1;
+  background-color:inherit;
+  box-shadow:0 2px 5px rgba(29,25,55,.12),0 1px 1px rgba(29,25,55,.04);
   font-weight: 600;
   font-size: 14px;
 }
@@ -740,10 +743,22 @@ form button {
   text-align: right;
 }
 .talk .sheetTitle::before{background:#000}
-.people .memberButton{display:flex;align-items:center;justify-content:center;padding-inline:0;width:auto;min-width:0;flex:0 1 auto;max-width:clamp(50px,calc(100% - 250px),45%);color:#182635}
+ .talk > .memberButton{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  width:100%;
+  height:46px;
+  padding:0 12px;
+  background:#fff;
+  border:0;
+  border-radius:0;
+  color:#182635;
+}
 .memberButton .faces{min-width:0;margin:0;justify-content:center;flex-wrap:wrap;align-content:flex-start;height:32px;row-gap:8px}
 .memberButton .faces :deep(.avatar){flex:none;margin-inline:-2px}
-.chatHeaderActions{flex:1 1 0;min-width:0;display:flex;justify-content:flex-end;gap:7px}
+.chatHeaderActions{flex:none;min-width:0;display:flex;justify-content:flex-end;gap:7px}
 .chatHeaderActions button{color:#182635}
 
 .removeBox{max-height:75dvh;color:var(--ink);overflow:auto}
@@ -824,7 +839,6 @@ form button,
 @media (max-width: 730px) {
   .people {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding-block:12px 5px}
   .chatHeaderActions {grid-area:1 / 2}
-  .people .memberButton {grid-area:2 / 1 / 3 / -1;justify-self:center;max-width:100%}
 }
 .bubble.deleted { color:#888b90; cursor:default; }
 </style>
