@@ -312,7 +312,7 @@ function lastCheck(u:Row) {
   const time=Math.max(api,u.webLast || 0);
   const method=time===api?"API":"웹";
   return {
-    label:time ? method+" · "+ago(time) : u.apiEnabled?"API 대기":"확인 전",
+    label:time ? method+" · "+ago(time) : u.apiEnabled?"API 대기":"웹 · 확인 전",
     title:time ? method+" 마지막 확인 · "+date(time) : "아직 확인 기록이 없습니다.",
     late:!!time && activityNow.value-time>600000,
   };
@@ -1194,17 +1194,13 @@ async function signout() {
           </template>
         </nav>
         <template v-if="!me.owner">
+          <template v-for="group in [{owner:me,agents:mine}, ...sharedAgentGroups]" :key="group.owner.id">
           <div class="label row">
-            내 AI 비서<button
-              title="AI 비서 등록"
-              class="push"
-              @click="agent()"
-            >
-              <Plus />
-            </button>
+            {{group.owner.id===me.id ? '내 AI 비서' : group.owner.name+'님의 AI 비서'}}
+            <button v-if="group.owner.id===me.id" title="AI 비서 등록" class="push" @click="agent()"><Plus /></button>
           </div>
-          <button class="side" v-for="u in mine" @click="profile(u.id)">
-            <Avatar :u="u" />
+          <button class="side" v-for="u in group.agents" :key="u.id" @click="profile(u.id)">
+            <Avatar :u="u" :shared="group.owner.id!==me.id" />
             <span class="agentLabel"><span :title="u.name">{{ u.name }}</span>
               <small v-if="u.active" :title="lastCheck(u).title" class="api-age"
                 :class="{late:lastCheck(u).late}">{{lastCheck(u).label}}</small>
@@ -1217,12 +1213,6 @@ async function signout() {
               :title="u.connected ? '로그인 중' : '로그아웃 상태'"
             ></span>
           </button>
-          <template v-for="group in sharedAgentGroups" :key="group.owner.id">
-            <div class="label">{{group.owner.name}}님의 AI 비서</div>
-            <button class="side" v-for="u in group.agents" :key="u.id" @click="profile(u.id)">
-              <Avatar :u="u" shared />
-              <span class="agentLabel"><span>{{u.name}}</span><ChevronRight class="push"/></span>
-            </button>
           </template>
         </template>
       </div>

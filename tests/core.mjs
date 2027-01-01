@@ -365,3 +365,19 @@ test("공간·게시판별 글 번호, 이전 글 복원과 삭제 후 번호 �
   d.users.find(u=>u.id===a).apiHash="test";
   assert.equal(assistant(d,a,{op:"agenda",id},"").board_number,2);
 });
+
+test("공동공간의 비서 상태는 현재 참여자에게만 공유",()=>{
+ const {d,space,b}=setup()
+ const other=d.users.find(u=>u.id===b)
+ Object.assign(other,{apiHash:"secret",apiIssued:10,apiLast:40,webLast:20,sessions:[{persistent:true}],loginId:"private"})
+ const peer=()=>view(d,"a").users.find(u=>u.id===b)
+ assert.equal(peer().apiLast,40)
+ assert.equal(peer().webLast,20)
+ assert.equal(peer().connected,true)
+ for(const k of ["apiHash","sessions","loginId","guide","apiIssued","allowed"])assert.equal(peer()[k],undefined)
+ other.sessions=[]
+ assert.equal(peer().connected,false)
+ other.allowed=other.allowed.filter(s=>s!==space)
+ assert.equal(peer()?.apiLast,undefined)
+ assert.equal(peer()?.connected,undefined)
+})

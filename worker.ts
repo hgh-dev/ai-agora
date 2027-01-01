@@ -504,13 +504,14 @@ export default {
           if(jpeg)await attach(d,id);
           const visible = view(d,id);
           if (e.EDGE && !ai) {
-            const linked = visible.users.filter(a => a.owner === id && a.apiEnabled);
+            const linked = visible.users.filter(a => a.owner && a.apiEnabled);
             if (linked.length) {
               const {data: activity} = await api.from("agora_api_activity")
                 .select("agent,last_seen").in("agent",linked.map(a => a.id));
               for (const a of linked) {
                 const t = activity?.find(r => r.agent === a.id)?.last_seen;
-                if (t >= a.apiIssued && t > (a.apiLast || 0)) a.apiLast = t;
+                const issued = d.users.find(u=>u.id===a.id)?.apiIssued;
+                if (issued != null && t >= issued && t > (a.apiLast || 0)) a.apiLast = t;
               }
             }
           }

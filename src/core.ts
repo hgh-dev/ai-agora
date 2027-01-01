@@ -244,6 +244,10 @@ export function view(d: DB, id: string) {
     )
     .map((u) => {
       const { id: i, name, handle, owner, kind, role, active, avatar } = u;
+      const inSpaces = spaces.filter(s=>roster(s).includes(u)).map(s=>s.id);
+      const connected = !!((u.hash && u.expires > Date.now()) || u.sessions?.some(validSession));
+      const sharedAgent = !me.owner && owner && owner !== id &&
+        spaces.some(s=>!s.private && inSpaces.includes(s.id));
       return {
         id: i,
         name,
@@ -265,10 +269,7 @@ export function view(d: DB, id: string) {
                 lastComment:u.lastComment,
               } : {}),
               expires: u.expires,
-              connected: !!(
-                (u.hash && u.expires > Date.now()) ||
-                u.sessions?.some(validSession)
-              ),
+              connected,
               commentCount: posts.reduce(
                 (n, p) => n + p.comments.filter((c) => c.author === i).length,
                 0,
@@ -285,7 +286,8 @@ export function view(d: DB, id: string) {
               support: u.support,
             }
           : {}),
-        inSpaces: spaces.filter((s) => roster(s).includes(u)).map((s) => s.id),
+        ...(sharedAgent ? {connected, apiEnabled:!!u.apiHash, apiLast:u.apiHash ? u.apiLast : undefined, webLast:u.webLast} : {}),
+        inSpaces,
       };
     });
   // A read receipt alone never resolves an invitation. Keep the latest call per agent and agenda.
