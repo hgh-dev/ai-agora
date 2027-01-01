@@ -29,6 +29,41 @@ export async function draw(doc:PDFDocumentProxy,n:number,width:number){
   return canvas
 }
 
+export async function pagePreview(doc:PDFDocumentProxy,n:number){
+  const pg=await doc.getPage(n)
+  const vp=pg.getViewport({scale:1})
+  const words=(await pg.getTextContent()).items.flatMap(i=>{
+    if(!('str' in i))return []
+    const str=i.str.replaceAll('\0','').trim()
+    if(!str)return []
+    const [x,y]=vp.convertToViewportPoint(i.transform[4],i.transform[5])
+    return [{str,x,y,h:Math.max(1,i.height),right:x+i.width}]
+  }).sort((a,b)=>a.y-b.y)
+  const lines:(typeof words)[]=[]
+  for(const w of words){
+    const row=lines.at(-1)
+    if(!row || w.y-row[0].y>Math.min(w.h,row[0].h)*.37)lines.push([w])
+    else row.push(w)
+  }
+  const text=lines.map(row=>row.sort((a,b)=>a.x-b.x).map((w,i)=>{
+    if(!i)return w.str
+    const prev=row[i-1],gap=(w.x-prev.right)/Math.min(w.h,prev.h)
+    return (gap>1.5?'\t':gap>.13?' ':'')+w.str
+  }).join('')).join('\n')
+  const imageOptional=!!text && (text.length>=32 || !(await pg.getOperatorList()).fnArray.some(op=>[82,85,86].includes(op)))
+  const limit=Math.min(410000,469000-new Blob([JSON.stringify(text)]).size)
+  for(const width of [1500,1050,720]){
+    const c=await draw(doc,n,width)
+    try{
+      for(const q of [.86,.74,.6,.45]){
+        const jpeg=c.toDataURL('image/jpeg',q).split(',')[1]
+        if(jpeg && jpeg.length<limit)return {text,jpeg,imageOptional}
+      }
+    }finally{c.width=0}
+  }
+  throw Error(n+'쪽이 너무 큽니다. 문서를 압축해 주세요.')
+}
+
 export async function uploadPdf(file:File){
   if(file.size>20*1024*1024)throw Error('PDF는 파일당 20MB까지 첨부할 수 있습니다.')
   const doc=await openPdf(file).catch(()=>{throw Error('암호가 없고 손상되지 않은 PDF를 선택하세요.')})
@@ -43,17 +78,7 @@ export async function uploadPdf(file:File){
     }
     for(let n=1;n<=doc.numPages;n++){
       const pg=await doc.getPage(n)
-      const text=(await pg.getTextContent()).items.map(i=>'str' in i?i.str+(i.hasEOL?'\n':' '):'').join('').trim().replaceAll('\0','')
-      let jpeg:string|undefined
-      if(!text || (text.length<32 && (await pg.getOperatorList()).fnArray.some(op=>[82,85,86].includes(op)))){
-        const c=await draw(doc,n,1280)
-        for(const q of [.84,.65,.45,.25]){
-          jpeg=c.toDataURL('image/jpeg',q).split(',')[1]
-          if(jpeg.length<410000)break
-        }
-        c.width=0
-      }
-      const entry={text,jpeg}
+      const entry=await pagePreview(doc,n)
       const len=new Blob([JSON.stringify(entry)]).size
       if(len>470000)throw Error(n+'쪽의 내용이 너무 큽니다. 문서를 압축해 주세요.')
       if(size+len>475000 && pages.length)await flush(false)

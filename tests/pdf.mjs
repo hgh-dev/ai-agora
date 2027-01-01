@@ -36,7 +36,7 @@ test("PDF attachments and API authorization", async t => {
     const res=await worker.fetch(req,env,{waitUntil(p){pending.push(p)}});
     if(res.headers.get("content-type")==="image/jpeg")return Buffer.from(await res.arrayBuffer()).toString("base64");
     await Promise.all(pending);
-    const result=await res.json();
+    const result=res.headers.get("content-type")==="image/jpeg"?Buffer.from(await res.arrayBuffer()).toString("base64"):await res.json();
     assert.equal(res.status,status,result.error);
     return result;
   }
@@ -50,7 +50,7 @@ test("PDF attachments and API authorization", async t => {
     const req=new Request(env.SUPABASE_URL+"/functions/v1/agora/api/upload",{method:"POST",headers:{Authorization:"Bearer owner","X-Name":"test.pdf"},body:"%PDF-1.7\nexample"});
     const res=await worker.fetch(req,env,{});
     const f=await res.json();assert.equal(res.status,200,f.error)
-    await owner("pdfIndex",{file:f.id,start:1,last:true,pages:[{text:"first"},{text:"",jpeg:"/9j/abc="}]})
+    await owner("pdfIndex",{file:f.id,start:1,last:true,pages:[{text:"first",jpeg:"/9j/AA==",imageOptional:true},{text:"",jpeg:"/9j/abc="}]})
     return f.id
   }
   const file=await upload()
@@ -59,7 +59,12 @@ test("PDF attachments and API authorization", async t => {
   const m=(await api("chat",{space})).messages[0]
   assert.equal((await api("pdfPage",m.pdf.request)).text,"first")
   assert.equal((await api("pdfPage",{file,space,page:2})).jpeg,"/9j/abc=")
-  await api("pdfPage",{file,space:"elsewhere"},400)
+  const page=await api("pdfPage",m.pdf.request)
+  assert.equal(page.has_image,true)
+  assert.equal(page.jpeg,undefined)
+  assert.equal(await api("pdfPage",page.image_request),"/9j/AA==")
+  assert.equal((await api("pdfPage",{...page.image_request,format:"jpeg"})).jpeg,"/9j/AA==")
+  await api("pdfPage",{...page.image_request,space:"elsewhere"},400)
   const req=new Request(env.SUPABASE_URL+"/functions/v1/agora/api/file",{method:"POST",headers:{Authorization:"Bearer owner"},body:JSON.stringify({op:"file",x:{file,space}})})
   assert.equal(await (await worker.fetch(req,env,{})).text(),"%PDF-1.7\nexample")
   await owner("chatDelete",{space,id:m.id})

@@ -220,7 +220,7 @@ export default {
         check(f && Number.isInteger(x.start) && x.start>=1 && Array.isArray(x.pages) && x.pages.length && x.start+x.pages.length<=2001);
         const rows=x.pages.map((page:Row,i:number)=>{
           check(typeof page.text==="string" && (!page.jpeg || (typeof page.jpeg==="string" && /^\/9j\/[A-Za-z0-9+/=]+$/.test(page.jpeg))));
-          return {file_id:f.id,part:x.start+i,payload:JSON.stringify({text:page.text,jpeg:page.jpeg})};
+          return {file_id:f.id,part:x.start+i,payload:JSON.stringify({text:page.text,jpeg:page.jpeg,imageOptional:!!page.text && page.imageOptional===true})};
         });
         check(!(await api.from("agora_pdf_parts").insert(rows)).error,"PDF 페이지 저장 실패");
         if(x.last)await transaction(e,d=>{
@@ -251,7 +251,15 @@ export default {
         check(Number.isInteger(page)&&page>0&&page<=f.pages);
         const {data}=await api.from("agora_pdf_parts").select("payload").eq("file_id",f.id).eq("part",page).maybeSingle();
         check(data,"PDF 페이지를 찾을 수 없습니다.");
-        return json({page,pages:f.pages,next_page:page<f.pages?page+1:null,...JSON.parse(data.payload)});
+        const {text,jpeg,imageOptional}=JSON.parse(data.payload);
+        if(input.format==="binary"){
+          check(jpeg,"페이지 이미지가 없습니다.");
+          return new Response(Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0)),{headers:{...headers,
+            "Content-Type":"image/jpeg","Content-Disposition":'inline; filename="page.jpg"',"Cache-Control":"private, no-store"}});
+        }
+        return json({page,pages:f.pages,next_page:page<f.pages?page+1:null,text,has_image:!!jpeg,
+          image_request:jpeg?{op:"pdfPage",file:f.id,space:input.space,page,format:"binary"}:undefined,
+          jpeg:!imageOptional || input.format==="jpeg" || input.include_image===true ? jpeg : undefined});
       }
       if (!mcp && op==="chatPhoto") {
         const message=await transaction(e,d=>{
